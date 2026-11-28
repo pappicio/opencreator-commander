@@ -873,6 +873,20 @@
     const terminal = new window.Terminal({cursorBlink:true,convertEol:true,scrollback:5000,fontFamily:'Consolas, "Liberation Mono", monospace',fontSize:15,theme:{background:'#090d12',foreground:'#d7e0ea',cursor:'#e7edf5',green:'#50d890',blue:'#6aaeff'}});
     const pane = document.createElement('div'); pane.className = 'terminal-pane'; pane.id = id;
     $('terminal-host').append(pane); terminal.open(pane);
+    // Windows-like clipboard keys. Returning false lets the browser fire its native
+    // copy/paste events, which xterm handles (works over plain HTTP too).
+    terminal.attachCustomKeyEventHandler(e => {
+      if (!e.ctrlKey || e.altKey || e.metaKey) return true;
+      const key = e.key.toLowerCase();
+      if (key === 'v') return false;
+      if (key === 'c' && terminal.hasSelection()) {
+        if (e.shiftKey) { if (e.type === 'keydown') { e.preventDefault(); document.execCommand('copy'); } }
+        // Clear afterwards, so the next Ctrl+C interrupts the running command.
+        if (e.type === 'keydown') setTimeout(() => terminal.clearSelection(), 100);
+        return false;
+      }
+      return true;
+    });
     pane.addEventListener('mousedown', () => terminal.focus());
     // tmux draws its own right-click menu: suppress the browser one.
     if (mode === 'tmux') pane.addEventListener('contextmenu', e => e.preventDefault());
