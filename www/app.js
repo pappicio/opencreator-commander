@@ -13,13 +13,13 @@
     if (!response.ok) {
       let message = response.statusText;
       if (type.includes('application/json')) { const data = await response.json(); message = data.error || message; }
-      if (response.status === 401) lockApp();
+      if (response.status === 401 && url !== '/api/login' && url !== '/api/session') lockApp();
       throw new Error(message);
     }
     return type.includes('application/json') ? response.json() : response;
   }
   function lockApp() {
-    state.terminals.forEach(t => { try { t.ws && t.ws.close(); } catch (_) {} });
+    state.terminals.forEach(t => { try { t.ws.close(); t.term.dispose(); } catch (_) {} t.pane.remove(); t.tab.remove(); });
     state.terminals = []; state.activeTerminal = null;
     app.classList.add('hidden'); login.classList.remove('hidden'); restoreSavedCredentials();
   }
@@ -32,13 +32,7 @@
     $('remember-password').checked = !!password;
   }
   $('remember-password').addEventListener('change', (event) => {
-    if (event.target.checked) {
-      if (!window.confirm("WARNING: The SSH password will be stored unencrypted in this browser local storage. Anyone with access to this browser profile may be able to read it. Continue?")) {
-        event.target.checked = false;
-        return;
-      }
-      $('remember-username').checked = true;
-    }
+    if (event.target.checked) $('remember-username').checked = true;
   });
   $('remember-username').addEventListener('change', (event) => {
     if (!event.target.checked) $('remember-password').checked = false;
@@ -314,6 +308,7 @@
     document.querySelectorAll('.main-tab').forEach(b => b.classList.toggle('active', b === button));
     $('explorer-view').classList.toggle('hidden', button.dataset.view !== 'explorer');
     $('terminal-view').classList.toggle('hidden', button.dataset.view !== 'terminal');
+    $('tools-view').classList.toggle('hidden', button.dataset.view !== 'tools');
     $('settings-view').classList.toggle('hidden', button.dataset.view !== 'settings');
     if (button.dataset.view === 'terminal' && !state.terminals.length) createTerminal();
     if (button.dataset.view === 'terminal') fitActiveTerminal();
@@ -872,21 +867,27 @@
     catch (error) { $('editor-status').textContent = error.message; toast(error.message, true); }
   });
 
-  function createTerminal() {
+  function createTerminal(mode = 'ssh', tool = '', label = '') {
     if (typeof window.Terminal !== 'function') { toast('Terminal library could not load. Check browser internet access.', true); return; }
     const id = 'term-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
     const terminal = new window.Terminal({cursorBlink:true,convertEol:true,scrollback:5000,fontFamily:'Consolas, "Liberation Mono", monospace',fontSize:15,theme:{background:'#090d12',foreground:'#d7e0ea',cursor:'#e7edf5',green:'#50d890',blue:'#6aaeff'}});
     const pane = document.createElement('div'); pane.className = 'terminal-pane'; pane.id = id;
     $('terminal-host').append(pane); terminal.open(pane);
     pane.addEventListener('mousedown', () => terminal.focus());
+    // tmux draws its own right-click menu: suppress the browser one.
+    if (mode === 'tmux') pane.addEventListener('contextmenu', e => e.preventDefault());
     pane.addEventListener('click', () => terminal.focus());
-    const tab = document.createElement('button'); tab.className = 'terminal-tab'; tab.innerHTML = 'SSH <span class="close">×</span>';
+    const tab = document.createElement('button'); tab.className = 'terminal-tab'; tab.innerHTML = (label || (mode === 'tmux' ? 'tmux' : 'SSH')) + ' <span class="close">×</span>';
     tab.addEventListener('click', e => { if (e.target.classList.contains('close')) { closeTerminal(id); return; } activateTerminal(id); });
     $('terminal-tabs').append(tab);
     const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(wsProto + '//' + location.host + '/ws/terminal?cwd=' + encodeURIComponent(state.path)); ws.binaryType = 'arraybuffer';
-    const entry = {id,term:terminal,pane,tab,ws}; state.terminals.push(entry); activateTerminal(id);
-    ws.onopen = () => { $('terminal-status').textContent = 'Connected · local shell'; terminal.focus(); sendResize(entry); };
+    const ws = new WebSocket(wsProto + '//' + location.host + '/ws/terminal?cwd=' + encodeURIComponent(state.path) + '&mode=' + encodeURIComponent(mode) + (tool ? '&tool=' + encodeURIComponent(tool) : '')); ws.binaryType = 'arraybuffer';
+    const entry = {id,term:terminal,pane,tab,ws,tmux:mode === 'tmux'}; state.terminals.push(entry); activateTerminal(id);
+    ws.onopen = () => {
+      $('terminal-status').textContent = mode === 'tmux' ? 'Connected · tmux session' : 'Connected · local shell';
+      terminal.focus();
+      sendResize(entry);
+    };
     ws.onmessage = event => terminal.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data));
     ws.onerror = () => $('terminal-status').textContent = 'Terminal connection error';
     ws.onclose = () => $('terminal-status').textContent = 'Terminal disconnected';
@@ -896,33 +897,86 @@
     terminal.writeln('Starting local shell...\r\n');
     return entry;
   }
-  function sendResize(entry) { if (entry.ws.readyState === WebSocket.OPEN) entry.ws.send(JSON.stringify({type:'resize',cols:entry.term.cols,rows:entry.term.rows})); }
-  function activateTerminal(id) {
-    state.activeTerminal = id;
-    state.terminals.forEach(t => { t.pane.classList.toggle('active',t.id===id); t.tab.classList.toggle('active',t.id===id); });
-    const active = state.terminals.find(t => t.id === id);
-    if (active) {
-      active.term.focus();
-      sendResize(active);
-    }
+  function activeTerminalEntry() {
+    return state.terminals.find(t => t.id === state.activeTerminal);
   }
-  function closeTerminal(id) {
-    const index = state.terminals.findIndex(t => t.id === id); if (index < 0) return;
-    const item = state.terminals[index]; try { item.ws.close(); item.term.dispose(); } catch (_) {}
-    item.pane.remove(); item.tab.remove(); state.terminals.splice(index,1);
-    if (state.activeTerminal === id) { state.activeTerminal = null; if (state.terminals.length) activateTerminal(state.terminals[Math.max(0,index-1)].id); }
-    if (!state.terminals.length) $('terminal-status').textContent = 'No active terminal';
+  function updateTerminalControls() {
+    const item = activeTerminalEntry();
+    const enabled = !!(item && item.tmux);
+    ['split-vertical','split-horizontal','close-split','detach-tmux'].forEach(id => {
+      $(id).disabled = !enabled;
+    });
+  }
+  function sendTmuxKey(key) {
+    const item = activeTerminalEntry();
+    if (!item || !item.tmux) {
+      toast('Select an attached tmux terminal first.', true);
+      return false;
+    }
+    if (item.ws.readyState !== WebSocket.OPEN) {
+      toast('Terminal is not connected.', true);
+      return false;
+    }
+    if (!['%', '"', 'd', 'x'].includes(key)) return false;
+    item.ws.send('\x02');
+    setTimeout(() => {
+      if (item.ws.readyState === WebSocket.OPEN) item.ws.send(key);
+    }, 100);
+    return true;
+  }
+  function sendResize(entry) {
+    if (!entry || entry.ws.readyState !== WebSocket.OPEN) return;
+    entry.ws.send(JSON.stringify({type:'resize', rows:entry.term.rows, cols:entry.term.cols}));
   }
   function fitActiveTerminal() {
-    const item = state.terminals.find(t => t.id === state.activeTerminal); if (!item) return;
-    setTimeout(() => { try { item.term.refresh(0, item.term.rows - 1); sendResize(item); } catch (_) {} }, 60);
+    // Deferred so the pane is visible and has its final size.
+    requestAnimationFrame(() => {
+      const item = activeTerminalEntry();
+      if (!item || !item.pane.clientWidth || !item.pane.clientHeight) return;
+      const screen = item.pane.querySelector('.xterm-screen');
+      if (!screen || !screen.clientWidth || !screen.clientHeight) return;
+      const cellWidth = screen.clientWidth / item.term.cols;
+      const cellHeight = screen.clientHeight / item.term.rows;
+      const cols = Math.max(20, Math.floor((item.pane.clientWidth - 16) / cellWidth));
+      const rows = Math.max(5, Math.floor(item.pane.clientHeight / cellHeight));
+      if (cols !== item.term.cols || rows !== item.term.rows) item.term.resize(cols, rows);
+      sendResize(item);
+    });
   }
-  $('new-terminal').addEventListener('click', createTerminal);
-  $('clear-terminal').addEventListener('click', () => { const item = state.terminals.find(t => t.id === state.activeTerminal); if (item) item.term.clear(); });
+  function activateTerminal(id) {
+    state.activeTerminal = id;
+    state.terminals.forEach(t => {
+      t.pane.classList.toggle('active', t.id === id);
+      t.tab.classList.toggle('active', t.id === id);
+    });
+    updateTerminalControls(); fitActiveTerminal();
+    const item = activeTerminalEntry();
+    if (item) item.term.focus();
+  }
+  function closeTerminal(id) {
+    const index = state.terminals.findIndex(t => t.id === id);
+    if (index < 0) return;
+    const [item] = state.terminals.splice(index, 1);
+    try { item.ws.close(); } catch (_) {}
+    item.term.dispose(); item.pane.remove(); item.tab.remove();
+    if (state.activeTerminal !== id) return;
+    const next = state.terminals[Math.min(index, state.terminals.length - 1)];
+    if (next) activateTerminal(next.id);
+    else { state.activeTerminal = null; updateTerminalControls(); $('terminal-status').textContent = 'Terminal not started'; }
+  }
+  document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => {
+    // Show the terminal view first (without opening the default shell), so xterm can measure itself.
+    document.querySelectorAll('.main-tab').forEach(t => t.classList.toggle('active', t.dataset.view === 'terminal'));
+    ['explorer','tools','settings','terminal'].forEach(v => $(v + '-view').classList.toggle('hidden', v !== 'terminal'));
+    createTerminal('ssh', card.dataset.tool, card.dataset.label);
+  }));
+  $('new-terminal').addEventListener('click', () => createTerminal('ssh'));
+  $('new-tmux').addEventListener('click', () => createTerminal('tmux'));
+  $('split-vertical').addEventListener('click', () => sendTmuxKey('%'));
+  $('split-horizontal').addEventListener('click', () => sendTmuxKey('"'));
+  // Ctrl+B x: tmux asks y/n in the terminal, so give it back the keyboard focus.
+  $('close-split').addEventListener('click', () => { if (sendTmuxKey('x')) activeTerminalEntry().term.focus(); });
+  $('detach-tmux').addEventListener('click', () => sendTmuxKey('d'));
+  $('clear-terminal').addEventListener('click', () => { const item = activeTerminalEntry(); if (item) item.term.clear(); });
   window.addEventListener('resize', fitActiveTerminal);
-  if ($('username').value.trim()) {
-    $('password').focus();
-  } else {
-    $('username').focus();
-  }
 })();

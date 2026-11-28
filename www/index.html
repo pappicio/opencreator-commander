@@ -35,6 +35,7 @@
     <nav class="main-tabs">
       <button class="main-tab active" data-view="explorer"><span>▤</span> Explorer</button>
       <button class="main-tab" data-view="terminal"><span>›_</span> Terminal</button>
+      <button class="main-tab" data-view="tools"><span>⚒</span> Tools</button>
       <button class="main-tab" data-view="settings"><span>⚙</span> Settings</button>
     </nav>
     <main>
@@ -63,9 +64,38 @@
       </section>
 
       <section id="terminal-view" class="view hidden">
-        <div class="terminal-toolbar"><div id="terminal-tabs" class="terminal-tabs"></div><button id="new-terminal" class="toolbar-btn">＋ New terminal</button><button id="clear-terminal" class="toolbar-btn">Clear</button></div>
+        <div class="terminal-toolbar">
+          <div id="terminal-tabs" class="terminal-tabs"></div>
+          <div class="terminal-actions">
+            <button id="new-terminal" class="toolbar-btn">＋ SSH</button>
+            <button id="new-tmux" class="toolbar-btn">＋ tmux</button>
+            <button id="split-vertical" class="toolbar-btn" disabled>Split vertical</button>
+            <button id="split-horizontal" class="toolbar-btn" disabled>Split horizontal</button>
+            <button id="close-split" class="toolbar-btn" disabled>Close split</button>
+            <button id="detach-tmux" class="toolbar-btn" disabled>Detach</button>
+            <button id="clear-terminal" class="toolbar-btn">Clear</button>
+          </div>
+        </div>
         <div id="terminal-host" class="terminal-host"></div>
         <footer class="statusbar"><span id="terminal-status">Terminal not started</span><span>Interactive local shell · xterm.js</span></footer>
+      </section>
+
+      <section id="tools-view" class="view hidden">
+        <div class="tools-grid">
+          <button class="tool-card" data-tool="htop" data-label="htop"><strong>htop</strong><small>CPU, memory and processes</small></button>
+          <button class="tool-card" data-tool="mc" data-label="Midnight Commander"><strong>Midnight Commander</strong><small>Two-panel file manager</small></button>
+          <button class="tool-card" data-tool="dmesg" data-label="Kernel log"><strong>Kernel log</strong><small>dmesg refreshed every 2 s</small></button>
+          <button class="tool-card" data-tool="ports" data-label="Open ports"><strong>Open ports</strong><small>Services using the network</small></button>
+          <button class="tool-card" data-tool="disk" data-label="Disk space"><strong>Disk space</strong><small>Filesystem usage (df -h)</small></button>
+          <button class="tool-card" data-tool="ncdu" data-label="ncdu"><strong>ncdu</strong><small>Find what is using space in /usr/data</small></button>
+          <button class="tool-card" data-tool="netinfo" data-label="Network info"><strong>Network info</strong><small>IP, gateway and Wi-Fi signal</small></button>
+          <button class="tool-card" data-tool="sensors" data-label="Temperature and load"><strong>Temperature and load</strong><small>Uptime, memory and sensors</small></button>
+          <button class="tool-card" data-tool="iftop" data-label="iftop"><strong>iftop</strong><small>Live network traffic (root)</small></button>
+          <button class="tool-card" data-tool="iperf3" data-label="iperf3 server"><strong>iperf3 server</strong><small>Test speed between PC and printer</small></button>
+          <button class="tool-card" data-tool="updates" data-label="Entware updates"><strong>Entware updates</strong><small>List upgradable packages only</small></button>
+          <button class="tool-card" data-tool="tree" data-label="tree"><strong>tree</strong><small>Folder structure of opencreator</small></button>
+        </div>
+        <footer class="statusbar"><span>Each tool opens in a new terminal tab</span></footer>
       </section>
 
       <section id="settings-view" class="view hidden">

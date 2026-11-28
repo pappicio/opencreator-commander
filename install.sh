@@ -1,16 +1,16 @@
-
 #!/bin/sh
 set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+OPKG="${OPKG:-/opt/bin/opkg}"
+BIN_DIR="${BIN_DIR:-/opt/bin}"
+SBIN_DIR="${SBIN_DIR:-/opt/sbin}"
 
-# Detect the active LAN interface and calculate its network address.
 DEFAULT_ROUTE="$(ip -4 route show default 2>/dev/null | head -n 1 || true)"
 LAN_CIDR=""
 
 if [ -n "$DEFAULT_ROUTE" ]; then
     LAN_IF="$(printf '%s\n' "$DEFAULT_ROUTE" | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
-
     if [ -n "$LAN_IF" ]; then
         LAN_CIDR="$(
             ip -o -4 addr show dev "$LAN_IF" scope global 2>/dev/null |
@@ -19,20 +19,15 @@ if [ -n "$DEFAULT_ROUTE" ]; then
                 split($4, a, "/")
                 split(a[1], ip, ".")
                 prefix = a[2]
-
                 for (i = 1; i <= 4; i++) {
                     bits = prefix - (i - 1) * 8
-
-                    if (bits >= 8) {
-                        net[i] = ip[i]
-                    } else if (bits <= 0) {
-                        net[i] = 0
-                    } else {
+                    if (bits >= 8) net[i] = ip[i]
+                    else if (bits <= 0) net[i] = 0
+                    else {
                         block = 2 ^ (8 - bits)
                         net[i] = int(ip[i] / block) * block
                     }
                 }
-
                 printf "%d.%d.%d.%d/%d\n", net[1], net[2], net[3], net[4], prefix
                 exit
             }'
@@ -44,6 +39,53 @@ if [ -z "$LAN_CIDR" ]; then
     echo "ERROR: Could not detect the LAN network."
     exit 1
 fi
+
+if [ ! -x "$OPKG" ]; then
+    echo "ERROR: Entware package manager not found: $OPKG"
+    exit 1
+fi
+
+is_installed() {
+    "$OPKG" list-installed |
+        awk -v name="$1" '$1 == name { found = 1 } END { exit !found }'
+}
+
+MISSING=""
+
+for PACKAGE in tmux htop less lsof nano vim-full mc tree ncdu iftop iperf3; do
+    if is_installed "$PACKAGE"; then
+        echo "Already installed: $PACKAGE"
+    else
+        echo "Missing: $PACKAGE"
+        MISSING="$MISSING $PACKAGE"
+    fi
+done
+
+if [ -n "$MISSING" ]; then
+    echo "Updating Entware package indexes..."
+    "$OPKG" update
+
+    echo "Installing missing terminal dependencies:$MISSING"
+    "$OPKG" install $MISSING
+fi
+
+# tmux may need newer ncurses libraries than the ones already installed
+# (e.g. "undefined symbol: tiparm_s"): opkg install does not upgrade them.
+echo "Checking ncurses libraries..."
+if "$OPKG" update; then
+    "$OPKG" upgrade terminfo libncurses libncursesw ||
+        echo "WARNING: ncurses upgrade failed; tmux may not start."
+else
+    echo "WARNING: Could not update package indexes; ncurses not checked."
+fi
+
+for PROGRAM in tmux htop less lsof nano vim mc tree ncdu iftop iperf3; do
+    if [ ! -x "$BIN_DIR/$PROGRAM" ] && [ ! -x "$SBIN_DIR/$PROGRAM" ]; then
+        echo "ERROR: Required program is missing: $PROGRAM"
+        exit 1
+    fi
+    echo "Verified: $PROGRAM"
+done
 
 chmod +x "$SCRIPT_DIR/bin/commander.sh"
 

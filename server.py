@@ -270,6 +270,23 @@ def ws_recv(sock):
     return opcode, data
 
 
+# Commands available from the Tools tab. Only these can be launched by name.
+TOOLS = {
+    "htop": "/opt/bin/htop",
+    "mc": "/opt/bin/mc",
+    "dmesg": "trap 'stop=1' INT; stop=; while [ -z \"$stop\" ]; do clear; echo 'Kernel log - Ctrl+C to stop'; dmesg | tail -n 40; sleep 2; done",
+    "ports": "/opt/bin/lsof -nP -iTCP -sTCP:LISTEN; /opt/bin/lsof -nP -iUDP",
+    "disk": "df -h",
+    "ncdu": "/opt/bin/ncdu -x /usr/data",
+    "netinfo": 'echo \'== Addresses ==\'; ip addr show; echo; echo \'== Routes ==\'; ip route show; echo; echo \'== Wi-Fi signal (/proc/net/wireless) ==\'; if [ "$(wc -l < /proc/net/wireless 2>/dev/null || echo 0)" -gt 2 ]; then cat /proc/net/wireless; else echo \'Not available\'; fi',
+    "sensors": 'trap \'stop=1\' INT; stop=; while [ -z "$stop" ]; do clear; echo \'Temperature and load - Ctrl+C to stop\'; echo; uptime; echo; grep -E \'^(MemTotal|MemFree|MemAvailable|SwapTotal|SwapFree):\' /proc/meminfo; echo; found=; for f in /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp*_input; do v=$(cat "$f" 2>/dev/null) || continue; found=1; echo "$f: $v (raw, usually millidegrees C)"; done; [ -n "$found" ] || echo \'No temperature sensors exposed\'; sleep 2; done',
+    "iftop": 'iftop',
+    "iperf3": "echo 'iperf3 server - on the PC run: iperf3 -c <printer IP>  (Ctrl+C to stop)'; iperf3 -s",
+    "updates": "/opt/bin/opkg update && { echo; echo '== Upgradable (nothing is installed) =='; /opt/bin/opkg list-upgradable; }",
+    "tree": 'tree -L 2 /usr/data/opencreator',
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "OpenCreatorCommander/0.2"
 
@@ -691,7 +708,20 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError:
                         os.chdir(account.pw_dir or "/")
                     env = os.environ.copy(); env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor", "HOME": account.pw_dir, "USER": username, "LOGNAME": username, "PS1": "\\u@\\h:\\w\\$ "})
+                    if query.get("mode", ["ssh"])[0] == "tmux":
+                        tmux = "/opt/bin/tmux"
+                        if not os.path.isfile(tmux):
+                            os._exit(127)
+                        os.execvpe(tmux, [tmux, "new-session", "-A", "-s", "commander"], env)
                     shell = account.pw_shell if account.pw_shell and os.path.isfile(account.pw_shell) else "/bin/sh"
+                    tool = TOOLS.get(query.get("tool", [""])[0])
+                    if tool:
+                        # Some Entware programs live in /opt/sbin (e.g. tree).
+                        env["PATH"] = "/opt/bin:/opt/sbin:" + env.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+                        # Run the tool, then leave an interactive shell open.
+                        # "trap :" keeps this wrapper alive on Ctrl+C.
+                        script = 'trap : INT\n%s\ntrap - INT\nexec "$0" -i' % tool
+                        os.execve("/bin/sh", ["/bin/sh", "-c", script, shell], env)
                     os.execvpe(shell, [shell, "-i"], env)
                 except Exception:
                     os._exit(127)
