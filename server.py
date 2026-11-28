@@ -287,6 +287,11 @@ TOOLS = {
 }
 
 
+BIN_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
+SHELL_RC = os.path.join(BIN_PATH, "shell.bashrc")
+TMUX_CONF = os.path.join(BIN_PATH, "tmux.conf")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "OpenCreatorCommander/0.2"
 
@@ -712,17 +717,20 @@ class Handler(BaseHTTPRequestHandler):
                         tmux = "/opt/bin/tmux"
                         if not os.path.isfile(tmux):
                             os._exit(127)
-                        os.execvpe(tmux, [tmux, "new-session", "-A", "-s", "commander"], env)
+                        env["SHELL"] = account.pw_shell or "/bin/sh"
+                        os.execvpe(tmux, [tmux, "-f", TMUX_CONF, "new-session", "-A", "-s", "commander"], env)
                     shell = account.pw_shell if account.pw_shell and os.path.isfile(account.pw_shell) else "/bin/sh"
+                    # bash gets the colored prompt and aliases; other shells start as before.
+                    shell_args = ["--rcfile", SHELL_RC, "-i"] if os.path.basename(shell) == "bash" else ["-i"]
                     tool = TOOLS.get(query.get("tool", [""])[0])
                     if tool:
                         # Some Entware programs live in /opt/sbin (e.g. tree).
                         env["PATH"] = "/opt/bin:/opt/sbin:" + env.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
                         # Run the tool, then leave an interactive shell open.
                         # "trap :" keeps this wrapper alive on Ctrl+C.
-                        script = 'trap : INT\n%s\ntrap - INT\nexec "$0" -i' % tool
-                        os.execve("/bin/sh", ["/bin/sh", "-c", script, shell], env)
-                    os.execvpe(shell, [shell, "-i"], env)
+                        script = 'trap : INT\n%s\ntrap - INT\nexec "$0" "$@"' % tool
+                        os.execve("/bin/sh", ["/bin/sh", "-c", script, shell] + shell_args, env)
+                    os.execvpe(shell, [shell] + shell_args, env)
                 except Exception:
                     os._exit(127)
             log("terminal session started user=%s pid=%s" % (username, pid))

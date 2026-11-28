@@ -52,7 +52,7 @@ is_installed() {
 
 MISSING=""
 
-for PACKAGE in tmux htop less lsof nano vim-full mc tree ncdu iftop iperf3; do
+for PACKAGE in tmux htop less lsof nano vim-full mc tree ncdu iftop iperf3 coreutils-ls; do
     if is_installed "$PACKAGE"; then
         echo "Already installed: $PACKAGE"
     else
@@ -86,6 +86,10 @@ for PROGRAM in tmux htop less lsof nano vim mc tree ncdu iftop iperf3; do
     fi
     echo "Verified: $PROGRAM"
 done
+
+if [ ! -x /opt/libexec/ls-coreutils ]; then
+    echo "WARNING: GNU ls not found; file type colors will be limited."
+fi
 
 chmod +x "$SCRIPT_DIR/bin/commander.sh"
 
