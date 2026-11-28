@@ -52,7 +52,7 @@ is_installed() {
 
 MISSING=""
 
-for PACKAGE in tmux htop less lsof nano vim-full mc tree ncdu iftop iperf3 coreutils-ls; do
+for PACKAGE in tmux htop less lsof nano vim-full mc tree ncdu iftop iperf3 coreutils-ls bash; do
     if is_installed "$PACKAGE"; then
         echo "Already installed: $PACKAGE"
     else
@@ -79,7 +79,7 @@ else
     echo "WARNING: Could not update package indexes; ncurses not checked."
 fi
 
-for PROGRAM in tmux htop less lsof nano vim mc tree ncdu iftop iperf3; do
+for PROGRAM in tmux htop less lsof nano vim mc tree ncdu iftop iperf3 bash; do
     if [ ! -x "$BIN_DIR/$PROGRAM" ] && [ ! -x "$SBIN_DIR/$PROGRAM" ]; then
         echo "ERROR: Required program is missing: $PROGRAM"
         exit 1

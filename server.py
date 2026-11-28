@@ -720,7 +720,10 @@ class Handler(BaseHTTPRequestHandler):
                         env["SHELL"] = account.pw_shell or "/bin/sh"
                         os.execvpe(tmux, [tmux, "-f", TMUX_CONF, "new-session", "-A", "-s", "commander"], env)
                     shell = account.pw_shell if account.pw_shell and os.path.isfile(account.pw_shell) else "/bin/sh"
-                    # bash gets the colored prompt and aliases; other shells start as before.
+                    # The Creator 5 accounts default to BusyBox sh: prefer Entware bash when available.
+                    if os.path.basename(shell) in ("sh", "ash") and os.access("/opt/bin/bash", os.X_OK):
+                        shell = "/opt/bin/bash"
+                        env["SHELL"] = shell
                     shell_args = ["--rcfile", SHELL_RC, "-i"] if os.path.basename(shell) == "bash" else ["-i"]
                     tool = TOOLS.get(query.get("tool", [""])[0])
                     if tool:

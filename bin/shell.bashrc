@@ -1,4 +1,9 @@
-# OpenCreator Commander interactive shell: user settings first, then colors.
+# OpenCreator Commander interactive shell: login profile and user settings first, then colors.
+[ -f /etc/profile ] && . /etc/profile
+for _oc_f in ~/.bash_profile ~/.bash_login ~/.profile; do
+    if [ -f "$_oc_f" ]; then . "$_oc_f"; break; fi
+done
+unset _oc_f
 [ -f ~/.bashrc ] && . ~/.bashrc
 if [ "$(id -u)" = 0 ]; then _oc_user='\[\e[1;31m\]'; else _oc_user='\[\e[1;32m\]'; fi
 PS1="$_oc_user"'\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
