@@ -434,8 +434,12 @@ class Handler(BaseHTTPRequestHandler):
             import subprocess as _sp, sys as _sys
             user = self.require_auth()
             if not user: return
-            if user != "root":
-                return self.send_json(403, {"error": "Solo root"})
+            try:
+                is_root = pwd.getpwnam(user).pw_uid == 0
+            except KeyError:
+                is_root = False
+            if not is_root:
+                return self.send_json(403, {"error": "Root privileges required"})
             try:
                 req = json.loads(self.read_body(4096).decode("utf-8"))
                 helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", "plugins_action.py")
