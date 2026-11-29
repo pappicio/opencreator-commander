@@ -1054,7 +1054,12 @@
       row.append(b);
     };
     if (!p.installed) { add('Installa', 'install', 'primary'); return row; }
-    if (p.id === 'opencreator-commander') { add('Log', 'logs'); return row; }
+    if (p.id === 'opencreator-commander') {
+      if (p.update === 'update') add('Aggiorna', 'update', 'primary');
+      if (p.dirty) add('Ripristina e aggiorna', 'fix');
+      add('Log', 'logs');
+      return row;
+    }
     if (p.update === 'update') add('Aggiorna', 'update', 'primary');
     if (p.dirty) add('Ripristina e aggiorna', 'fix');
     if (p.state === 'enabled') add('Disattiva', 'disable');
@@ -1098,6 +1103,11 @@
       return;
     }
     plOutput((data.ok ? 'OK - ' : 'ERRORE - ') + label + ' ' + p.name, data.output || '');
+    if (data.ok && p.id === 'opencreator-commander' && action !== 'logs') {
+      plBusy = true;
+      setTimeout(() => location.reload(), 60000);
+      return;
+    }
     if (action !== 'logs') loadPlugins(plData.checked);
   }
   $('pl-reload').addEventListener('click', () => loadPlugins(false));

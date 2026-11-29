@@ -26,7 +26,7 @@ if action not in ("install", "update", "fix", "remove", "enable", "disable", "re
     done(False, "Azione non valida")
 if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$", pid):
     done(False, "ID non valido")
-if pid == "opencreator-commander" and action != "logs":
+if pid == "opencreator-commander" and action not in ("logs", "update", "fix"):
     done(False, "Commander va gestito da SSH")
 
 if action == "logs":
@@ -49,6 +49,17 @@ if status in ("printing", "paused"):
     done(False, "Stampa in corso o in pausa: azione bloccata")
 if status is None and not force:
     done(False, "Stato stampa non verificabile", needForce=True)
+
+if pid == "opencreator-commander":
+    # selfupdate: sessione separata, sopravvive allo stop di Commander
+    cmd = "/opt/bin/oc-plugin update opencreator-commander"
+    if action == "fix":
+        cmd = "git -C " + BASE + "/plugins/opencreator-commander stash push -u && " + cmd
+    cmd = "sleep 3; " + cmd + "; /opt/bin/oc-plugin start opencreator-commander"
+    with open("/tmp/commander-selfupdate.log", "w") as out:
+        subprocess.Popen(["/bin/sh", "-c", cmd], stdin=subprocess.DEVNULL, stdout=out,
+                         stderr=out, env=ENV, cwd="/", start_new_session=True)
+    done(True, "Update avviato. La pagina si ricarica tra 60 secondi.\nLog: /tmp/commander-selfupdate.log")
 
 log = ""
 if action == "fix":
