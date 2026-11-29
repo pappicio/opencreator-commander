@@ -907,8 +907,6 @@
     ws.onclose = () => $('terminal-status').textContent = 'Terminal disconnected';
     terminal.onData(data => { if (ws.readyState === WebSocket.OPEN) ws.send(data); });
     terminal.onResize(() => sendResize(entry));
-    terminal.writeln('\x1b[1;36mOpenCreator Commander\x1b[0m');
-    terminal.writeln('Starting local shell...\r\n');
     return entry;
   }
   function activeTerminalEntry() {
