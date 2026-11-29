@@ -36,6 +36,7 @@
       <button class="main-tab active" data-view="explorer"><span>▤</span> Explorer</button>
       <button class="main-tab" data-view="terminal"><span>›_</span> Terminal</button>
       <button class="main-tab" data-view="tools"><span>⚒</span> Tools</button>
+      <button class="main-tab" data-view="plugins"><span>▦</span> Plugins</button>
       <button class="main-tab" data-view="settings"><span>⚙</span> Settings</button>
     </nav>
     <main>
@@ -78,6 +79,12 @@
         </div>
         <div id="terminal-host" class="terminal-host"></div>
         <footer class="statusbar"><span id="terminal-status">Terminal not started</span><span>Interactive local shell · xterm.js</span></footer>
+      </section>
+
+      <section id="plugins-view" class="view hidden">
+        <div class="pl-bar"><button id="pl-reload">↻ Ricarica</button><button id="pl-check" class="primary">Controlla aggiornamenti</button><span id="pl-msg"></span></div>
+        <div id="pl-tiles"></div>
+        <div id="pl-grid"></div>
       </section>
 
       <section id="tools-view" class="view hidden">

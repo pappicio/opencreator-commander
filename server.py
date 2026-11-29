@@ -298,7 +298,7 @@ TOOLS = {
     'topram': 'echo \'== Top 15 by RAM ==\'; for f in /proc/[0-9]*/status; do awk \'/^Name:/{n=$2} /^Pid:/{p=$2} /^VmRSS:/{r=$2} END{if(r) print r,p,n}\' "$f" 2>/dev/null; done | sort -rn | head -n 15 | awk \'{printf "%8d KB  PID %-6s %s\\n",$1,$2,$3}\'',
     'usb': 'for d in /sys/bus/usb/devices/*; do [ -f "$d/idVendor" ] || continue; echo "${d##*/}  $(cat "$d/idVendor"):$(cat "$d/idProduct")  $(cat "$d/manufacturer" 2>/dev/null) $(cat "$d/product" 2>/dev/null)"; done',
     'nettest': 'GW=$(ip route show default | awk \'{print $3; exit}\'); [ -n "$GW" ] || echo \'FAIL  no default gateway\'; for h in $GW 1.1.1.1 github.com; do if ping -c 2 -W 3 "$h" >/dev/null 2>&1; then echo "OK    $h"; else echo "FAIL  $h"; fi; done',
-    'plugins': '/opt/bin/oc-plugin list',
+    "plugins": "python3 /usr/data/opencreator/plugins/opencreator-commander/bin/plugins_report.py",
     'bigfiles': "echo 'Scanning /usr/data (size in KB)...'; find /usr/data -xdev -type f -exec du -k {} + 2>/dev/null | sort -rn | head -n 20",
     'pluginlogs': 'find /usr/data/logs /usr/data/opencreator -type f -name \'*.log\' 2>/dev/null | while read -r f; do out=$(tail -n 300 "$f" | grep -iE \'error|exception|traceback|fail\' | tail -n 5); [ -n "$out" ] && printf \'\\n== %s ==\\n%s\\n\' "$f" "$out"; done; echo; echo \'Done.\'',
 }
@@ -395,6 +395,16 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, TypeError):
                 pass
             return self.send_json(200, {"settings": defaults})
+        if path == "/api/plugins":
+            import subprocess, sys
+            cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", "plugins_api.py")]
+            if query.get("check", ["0"])[0] == "1":
+                cmd.append("--check")
+            try:
+                data = json.loads(subprocess.check_output(cmd, timeout=120).decode("utf-8"))
+            except Exception as exc:
+                return self.send_json(500, {"error": str(exc)})
+            return self.send_json(200, data)
         if path == "/api/editor-window":
             try:
                 config_path = "/usr/data/opencreator/commander/editor-window.json"

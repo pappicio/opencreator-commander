@@ -309,6 +309,8 @@
     $('explorer-view').classList.toggle('hidden', button.dataset.view !== 'explorer');
     $('terminal-view').classList.toggle('hidden', button.dataset.view !== 'terminal');
     $('tools-view').classList.toggle('hidden', button.dataset.view !== 'tools');
+    $('plugins-view').classList.toggle('hidden', button.dataset.view !== 'plugins');
+    if (button.dataset.view === 'plugins' && !plData) loadPlugins(false);
     $('settings-view').classList.toggle('hidden', button.dataset.view !== 'settings');
     if (button.dataset.view === 'terminal' && !state.terminals.length) createTerminal();
     if (button.dataset.view === 'terminal') fitActiveTerminal();
@@ -979,9 +981,71 @@
   document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => {
     // Show the terminal view first (without opening the default shell), so xterm can measure itself.
     document.querySelectorAll('.main-tab').forEach(t => t.classList.toggle('active', t.dataset.view === 'terminal'));
-    ['explorer','tools','settings','terminal'].forEach(v => $(v + '-view').classList.toggle('hidden', v !== 'terminal'));
+    ['explorer','tools','plugins','settings','terminal'].forEach(v => $(v + '-view').classList.toggle('hidden', v !== 'terminal'));
     createTerminal('ssh', card.dataset.tool, card.dataset.label);
   }));
+  var plData = null, plFilter = 'all';
+  const PL_FILTERS = [
+    ['all', 'Tutti', p => true],
+    ['inst', 'Installati', p => p.installed],
+    ['upd', 'Da aggiornare', p => p.update === 'update'],
+    ['out', 'Fuori catalogo', p => p.installed && !p.catalog],
+    ['avail', 'Disponibili', p => !p.installed],
+    ['broken', 'Rotti', p => p.state === 'BROKEN']
+  ];
+  function plEl(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function renderPlugins() {
+    const tiles = $('pl-tiles'), grid = $('pl-grid');
+    tiles.replaceChildren(); grid.replaceChildren();
+    PL_FILTERS.forEach(([key, label, test]) => {
+      const t = plEl('button', 'pl-tile' + (key === plFilter ? ' active' : ''));
+      const n = key === 'upd' && !plData.checked ? '?' : plData.plugins.filter(test).length;
+      t.append(plEl('strong', '', n), plEl('small', '', label));
+      t.addEventListener('click', () => { plFilter = key; renderPlugins(); });
+      tiles.append(t);
+    });
+    plData.plugins.filter(PL_FILTERS.find(x => x[0] === plFilter)[2]).forEach(p => {
+      const card = plEl('div', 'pl-card'), badges = plEl('div', 'pl-badges');
+      const badge = (text, color) => badges.append(plEl('span', 'pl-badge ' + color, text));
+      if (!p.installed) badge('Non installato', 'blue');
+      else {
+        badge(p.state, p.state === 'BROKEN' ? 'red' : p.state === 'enabled' ? 'green' : 'gray');
+        if (!p.catalog) badge('Fuori catalogo', 'orange');
+        if (p.otherOrigin) badge('Origine diversa', 'orange');
+        if (p.update === 'ok') badge('Aggiornato', 'green');
+        if (p.update === 'update') badge('Da aggiornare', 'orange');
+        if (p.update === 'ahead') badge('Locale avanti', 'blue');
+        if (p.update === 'unknown') badge('Non verificabile', 'gray');
+        if (p.dirty) badge('Modificato in locale', 'red');
+      }
+      card.append(plEl('h3', '', p.name), badges, plEl('p', '', p.description));
+      const meta = p.installed ? p.id + ' · v' + p.version + (p.commit ? ' · ' + p.commit : '') : p.id;
+      card.append(plEl('small', '', meta), plEl('small', '', p.url || 'Solo locale'));
+      grid.append(card);
+    });
+  }
+  async function loadPlugins(check) {
+    $('pl-msg').textContent = check ? 'Controllo i repo...' : 'Carico...';
+    $('pl-reload').disabled = $('pl-check').disabled = true;
+    try {
+      const r = await fetch('/api/plugins' + (check ? '?check=1' : ''), {credentials: 'same-origin'});
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || r.status);
+      plData = data;
+      renderPlugins();
+      $('pl-msg').textContent = data.catalogOk ? '' : 'Catalogo non leggibile';
+    } catch (e) {
+      $('pl-msg').textContent = 'Errore: ' + e.message;
+    }
+    $('pl-reload').disabled = $('pl-check').disabled = false;
+  }
+  $('pl-reload').addEventListener('click', () => loadPlugins(false));
+  $('pl-check').addEventListener('click', () => loadPlugins(true));
   $('new-terminal').addEventListener('click', () => createTerminal('ssh'));
   $('new-tmux').addEventListener('click', () => createTerminal('tmux'));
   $('split-vertical').addEventListener('click', () => sendTmuxKey('%'));
