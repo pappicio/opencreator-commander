@@ -284,6 +284,23 @@ TOOLS = {
     "iperf3": "echo 'iperf3 server - on the PC run: iperf3 -c <printer IP>  (Ctrl+C to stop)'; iperf3 -s",
     "updates": "/opt/bin/opkg update && { echo; echo '== Upgradable (nothing is installed) =='; /opt/bin/opkg list-upgradable; }",
     "tree": 'tree -L 2 /usr/data/opencreator',
+    "cpudetails": "echo '== CPU information =='; sed -n '1,18p' /proc/cpuinfo; echo; echo 'Logical processors:'; grep -c '^processor' /proc/cpuinfo",
+    "modules": "echo '== Loaded kernel modules =='; cat /proc/modules",
+    "interrupts": "echo '== System interrupts =='; cat /proc/interrupts",
+    "ifstats": 'echo "== Network interface statistics =="; for d in /sys/class/net/*; do [ -d "$d" ] || continue; name=${d##*/}; rx=$(cat "$d/statistics/rx_bytes" 2>/dev/null); tx=$(cat "$d/statistics/tx_bytes" 2>/dev/null); echo "$name: RX ${rx:-N/A} bytes | TX ${tx:-N/A} bytes"; done',
+    "dirusage": "echo '== Largest entries in /usr/data (top level) =='; du -sk /usr/data/* 2>/dev/null | sort -n | tail -n 15",
+    "sysinfo": "echo '== System =='; uname -a; echo; echo '== Uptime =='; uptime; echo; echo '== CPU =='; grep -m 1 -E 'model name|system type|cpu model' /proc/cpuinfo; echo; echo '== Memory =='; grep -E '^(MemTotal|MemFree|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo",
+    "processes": "ps w",
+    "mounts": "echo '== Mounted filesystems =='; mount; echo; echo '== Disk usage =='; df -h",
+    "connections": "netstat -an",
+    "ping": "printf 'Enter hostname or IP address: '; read -r HOST; if [ -n \"$HOST\" ]; then ping -c 4 \"$HOST\"; else echo 'No host entered.'; fi",
+    'kerrors': 'out=$(dmesg | grep -iE \'error|fail|warn|oops|panic|version magic\' | tail -n 60); echo "${out:-No matching messages}" ',
+    'topram': 'echo \'== Top 15 by RAM ==\'; for f in /proc/[0-9]*/status; do awk \'/^Name:/{n=$2} /^Pid:/{p=$2} /^VmRSS:/{r=$2} END{if(r) print r,p,n}\' "$f" 2>/dev/null; done | sort -rn | head -n 15 | awk \'{printf "%8d KB  PID %-6s %s\\n",$1,$2,$3}\'',
+    'usb': 'for d in /sys/bus/usb/devices/*; do [ -f "$d/idVendor" ] || continue; echo "${d##*/}  $(cat "$d/idVendor"):$(cat "$d/idProduct")  $(cat "$d/manufacturer" 2>/dev/null) $(cat "$d/product" 2>/dev/null)"; done',
+    'nettest': 'GW=$(ip route show default | awk \'{print $3; exit}\'); [ -n "$GW" ] || echo \'FAIL  no default gateway\'; for h in $GW 1.1.1.1 github.com; do if ping -c 2 -W 3 "$h" >/dev/null 2>&1; then echo "OK    $h"; else echo "FAIL  $h"; fi; done',
+    'plugins': '/opt/bin/oc-plugin list',
+    'bigfiles': "echo 'Scanning /usr/data (size in KB)...'; find /usr/data -xdev -type f -exec du -k {} + 2>/dev/null | sort -rn | head -n 20",
+    'pluginlogs': 'find /usr/data/logs /usr/data/opencreator -type f -name \'*.log\' 2>/dev/null | while read -r f; do out=$(tail -n 300 "$f" | grep -iE \'error|exception|traceback|fail\' | tail -n 5); [ -n "$out" ] && printf \'\\n== %s ==\\n%s\\n\' "$f" "$out"; done; echo; echo \'Done.\'',
 }
 
 
@@ -713,6 +730,7 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError:
                         os.chdir(account.pw_dir or "/")
                     env = os.environ.copy(); env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor", "HOME": account.pw_dir, "USER": username, "LOGNAME": username, "PS1": "\\u@\\h:\\w\\$ "})
+                    env.pop("OC_BANNER_SHOWN", None)
                     if query.get("mode", ["ssh"])[0] == "tmux":
                         tmux = "/opt/bin/tmux"
                         if not os.path.isfile(tmux):
@@ -727,6 +745,7 @@ class Handler(BaseHTTPRequestHandler):
                     shell_args = ["--rcfile", SHELL_RC, "-i"] if os.path.basename(shell) == "bash" else ["-i"]
                     tool = TOOLS.get(query.get("tool", [""])[0])
                     if tool:
+                        env["OC_BANNER_SHOWN"] = "1"
                         # Some Entware programs live in /opt/sbin (e.g. tree).
                         env["PATH"] = "/opt/bin:/opt/sbin:" + env.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
                         # Run the tool, then leave an interactive shell open.
