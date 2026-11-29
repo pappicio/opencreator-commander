@@ -1026,6 +1026,7 @@
       card.append(plEl('h3', '', p.name), badges, plEl('p', '', p.description));
       const meta = p.installed ? p.id + ' · v' + p.version + (p.commit ? ' · ' + p.commit : '') : p.id;
       card.append(plEl('small', '', meta), plEl('small', '', p.url || 'Solo locale'));
+      card.append(plButtons(p));
       grid.append(card);
     });
   }
@@ -1043,6 +1044,61 @@
       $('pl-msg').textContent = 'Errore: ' + e.message;
     }
     $('pl-reload').disabled = $('pl-check').disabled = false;
+  }
+  var plBusy = false;
+  function plButtons(p) {
+    const row = plEl('div', 'pl-actions');
+    const add = (label, action, cls) => {
+      const b = plEl('button', cls || '', label);
+      b.addEventListener('click', () => plAction(p, action, label));
+      row.append(b);
+    };
+    if (!p.installed) { add('Installa', 'install', 'primary'); return row; }
+    if (p.id === 'opencreator-commander') { add('Log', 'logs'); return row; }
+    if (p.update === 'update') add('Aggiorna', 'update', 'primary');
+    if (p.dirty) add('Ripristina e aggiorna', 'fix');
+    if (p.state === 'enabled') add('Disattiva', 'disable');
+    if (p.state === 'disabled') add('Attiva', 'enable');
+    add('Riavvia', 'restart');
+    add('Log', 'logs');
+    add('Rimuovi', 'remove', 'pl-danger');
+    return row;
+  }
+  function plOutput(title, text) {
+    const back = plEl('div', 'pl-modal'), box = plEl('div', 'pl-box');
+    const close = plEl('button', '', 'Chiudi');
+    close.addEventListener('click', () => back.remove());
+    box.append(plEl('strong', '', title), plEl('pre', '', text), close);
+    back.append(box);
+    document.body.append(back);
+  }
+  async function plAction(p, action, label, force) {
+    if (plBusy) return;
+    if (action !== 'logs' && !force) {
+      let msg = label + ' ' + p.name + '?\nPotrebbe riavviare Klipper e Moonraker.';
+      if (action === 'fix') msg += '\nLe modifiche locali finiscono in git stash.';
+      if (!confirm(msg)) return;
+    }
+    plBusy = true;
+    $('pl-msg').textContent = label + ' ' + p.name + ' in corso...';
+    let data;
+    try {
+      const r = await fetch('/api/plugins/action', {method: 'POST', credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id: p.id, action: action, force: !!force})});
+      data = await r.json();
+      if (!r.ok) throw new Error(data.error || r.status);
+    } catch (e) {
+      data = {ok: false, output: 'Errore: ' + e.message};
+    }
+    plBusy = false;
+    $('pl-msg').textContent = '';
+    if (data.needForce) {
+      if (confirm('Non riesco a leggere lo stato della stampa.\nSei sicuro che la stampante sia ferma?')) plAction(p, action, label, true);
+      return;
+    }
+    plOutput((data.ok ? 'OK - ' : 'ERRORE - ') + label + ' ' + p.name, data.output || '');
+    if (action !== 'logs') loadPlugins(plData.checked);
   }
   $('pl-reload').addEventListener('click', () => loadPlugins(false));
   $('pl-check').addEventListener('click', () => loadPlugins(true));

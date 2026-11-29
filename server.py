@@ -430,6 +430,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         if not self.check_origin(): return self.send_json(403, {"error": "Invalid request origin"})
+        if parsed.path == "/api/plugins/action":
+            import subprocess as _sp, sys as _sys
+            user = self.require_auth()
+            if not user: return
+            if user != "root":
+                return self.send_json(403, {"error": "Solo root"})
+            try:
+                req = json.loads(self.read_body(4096).decode("utf-8"))
+                helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", "plugins_action.py")
+                out = _sp.check_output([_sys.executable, helper, str(req["id"]), str(req["action"]),
+                                        "1" if req.get("force") else "0"], timeout=1000)
+                return self.send_json(200, json.loads(out.decode("utf-8")))
+            except Exception as exc:
+                return self.send_json(500, {"error": str(exc)})
         if parsed.path == "/api/login":
             try:
                 data = json.loads(self.read_body(8192).decode("utf-8"))

@@ -468,3 +468,10 @@ button { font-size: var(--oc-font-buttons); }
 .pl-badges{display:flex;flex-wrap:wrap;gap:6px}
 .pl-badge{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
 .pl-badge.green{color:var(--green)}.pl-badge.red{color:var(--red)}.pl-badge.blue{color:var(--blue)}.pl-badge.orange{color:#ffb15c}.pl-badge.gray{color:var(--muted)}
+
+.pl-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.pl-actions button{font-size:13px;padding:5px 10px}
+.pl-actions .pl-danger{color:var(--red)}
+.pl-modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:1000}
+.pl-box{width:min(800px,94vw);max-height:85vh;display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.pl-box pre{overflow:auto;background:#0b0f14;padding:10px;margin:0;font-size:13px;white-space:pre-wrap}
