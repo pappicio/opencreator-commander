@@ -15,9 +15,9 @@ Standalone OpenCreator plugin for the FlashForge Creator 5. Provides a browser f
 
 ## LAN restriction
 
-The HTTP server binds to `0.0.0.0` so LAN devices can reach it, but every request (including WebSocket terminal connections) is filtered server-side. The current allow-list permits loopback and `192.168.1.0/24`, matching the Creator 5 LAN configuration. Requests from other networks are rejected. No `X-Forwarded-For` header is trusted. Do not expose port `8766` through WAN port forwarding or a public reverse proxy. The service uses HTTP (not HTTPS), so use it only on a trusted LAN; do not use it over untrusted Wi-Fi.
+The HTTP server binds to `0.0.0.0` so LAN devices can reach it, but every request (including WebSocket terminal connections) is filtered server-side. The allow-list includes loopback and the RFC1918 private IPv4 ranges (`10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16`). Private IPv4 subnets detected on local interfaces are also added at startup. Requests from other networks are rejected. No `X-Forwarded-For` header is trusted. Do not expose port `8766` through WAN port forwarding or a public reverse proxy. The service uses HTTP (not HTTPS), so use it only on a trusted LAN; do not use it over untrusted Wi-Fi.
 
-If the printer's LAN subnet changes, update `ALLOWED_NETWORKS` in `server.py` before deployment.
+Private IPv4 subnets assigned to local interfaces are detected automatically at startup; the static private ranges remain enabled as a fallback.
 
 ## Installation
 
@@ -39,7 +39,7 @@ Replace `PRINTER_IP` with the current IP address of your FlashForge Creator 5.
 
 For example:
 
-`http://192.168.1.194:8088`
+`http://<CREATOR_IP>:8088`
 
 The server listens on all network interfaces, so `127.0.0.1` is only suitable when accessing the interface directly from the printer itself.
 
@@ -275,7 +275,7 @@ Replace `PRINTER_IP` with the current IP address of your FlashForge Creator 5.
 
 For example:
 
-`http://192.168.1.194:8088`
+`http://<CREATOR_IP>:8088`
 
 The server listens on all network interfaces, so `127.0.0.1` is only suitable when accessing the interface directly from the printer itself.
 

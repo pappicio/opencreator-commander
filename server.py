@@ -20,9 +20,64 @@ LOG_PATH = "/tmp/opencreator-commander.log"
 MAX_UPLOAD = 512 * 1024 * 1024
 MAX_EDIT = 2 * 1024 * 1024
 SESSION_TTL = 30 * 60
-# Same LAN allow-list pattern used by the other Creator 5 web services.
-ALLOWED_IPS = {"127.0.0.1", "192.168.1.194", "192.168.1.197"}
-ALLOWED_NETWORKS = [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("192.168.1.0/24")]
+# Static trusted private IPv4 ranges, plus private subnets detected at startup.
+_STATIC_ALLOWED_NETWORKS = [
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+]
+
+
+def detect_allowed_networks():
+    networks = list(_STATIC_ALLOWED_NETWORKS)
+
+    private_networks = (
+        ipaddress.ip_network("10.0.0.0/8"),
+        ipaddress.ip_network("172.16.0.0/12"),
+        ipaddress.ip_network("192.168.0.0/16"),
+    )
+
+    excluded_prefixes = (
+        "docker", "veth", "virbr", "tun", "tap",
+        "wg", "tailscale", "zt", "ppp", "vpn",
+    )
+
+    try:
+        interfaces = subprocess.check_output(
+            ["ip", "-o", "-4", "addr", "show", "up"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+
+        for line in interfaces.splitlines():
+            fields = line.split()
+            if "inet" not in fields or len(fields) < 4:
+                continue
+
+            interface_name = fields[1].rstrip(":").split("@", 1)[0].lower()
+
+            if interface_name == "lo" or interface_name.startswith(excluded_prefixes):
+                continue
+
+            address = ipaddress.ip_interface(
+                fields[fields.index("inet") + 1]
+            )
+
+            if address.ip.is_loopback:
+                continue
+
+            if any(address.ip in network for network in private_networks):
+                if address.network not in networks:
+                    networks.append(address.network)
+
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        pass
+
+    return networks
+
+ALLOWED_NETWORKS = detect_allowed_networks()
 
 _sessions = {}
 _sessions_lock = threading.RLock()
@@ -320,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         try:
             addr = ipaddress.ip_address(self.client_address[0].split("%", 1)[0])
-            allowed = self.client_address[0] in ALLOWED_IPS or any(addr in net for net in ALLOWED_NETWORKS)
+            allowed = any(addr in net for net in ALLOWED_NETWORKS)
         except ValueError:
             allowed = False
         if not allowed:
