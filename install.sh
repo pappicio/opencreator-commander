@@ -1,6 +1,20 @@
 #!/bin/sh
 set -eu
 
+# opencreator-mdns provides opencreatorsoc.local / opencreatorsbc.local.
+# New install: required. Update of an installed plugin: only a warning.
+PLUGINS_DIR="$(dirname -- "${OC_PLUGIN_DIR:-/usr/data/opencreator/plugins/this}")"
+if [ ! -f "$PLUGINS_DIR/opencreator-mdns/opencreator-plugin.json" ]; then
+    if [ "${1:-}" = "--update" ]; then
+        echo "WARNING: opencreator-mdns is not installed. Install it with:"
+        echo "  oc-plugin install https://github.com/pappicio/opencreator-mdns"
+    else
+        echo "ERROR: opencreator-mdns is required. Install it first, then retry:"
+        echo "  oc-plugin install https://github.com/pappicio/opencreator-mdns"
+        exit 1
+    fi
+fi
+
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 OPKG="${OPKG:-/opt/bin/opkg}"
 BIN_DIR="${BIN_DIR:-/opt/bin}"
@@ -92,6 +106,8 @@ if [ ! -x /opt/libexec/ls-coreutils ]; then
 fi
 
 chmod +x "$SCRIPT_DIR/bin/commander.sh"
+
+sh "$SCRIPT_DIR/bin/setup.sh"
 
 echo "OpenCreator Commander installed."
 echo "Sign in with a local Creator 5 SSH username and password."

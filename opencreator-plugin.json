@@ -1,7 +1,7 @@
 {
   "id": "opencreator-commander",
   "name": "OpenCreator Commander",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A LAN-restricted file manager and interactive terminal authenticated with Creator 5 SSH accounts.",
   "author": "OpenCreator Community",
   "startup": [
