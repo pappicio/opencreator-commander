@@ -1,4 +1,3 @@
-cat <<'EOF' > /usr/data/opencreator/opencreator-commander/install.sh
 #!/bin/sh
 set -eu
 
