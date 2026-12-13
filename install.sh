@@ -16,6 +16,10 @@ if [ ! -f "$PLUGINS_DIR/opencreator-mdns/opencreator-plugin.json" ]; then
 fi
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ ! -x "$SCRIPT_DIR/bin/commander" ]; then
+    echo "ERROR: native bin/commander is missing. Build it first from native/ with the Ingenic CROSS_COMPILE toolchain."
+    exit 1
+fi
 OPKG="${OPKG:-/opt/bin/opkg}"
 BIN_DIR="${BIN_DIR:-/opt/bin}"
 SBIN_DIR="${SBIN_DIR:-/opt/sbin}"

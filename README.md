@@ -1,4 +1,4 @@
-# OpenCreator Commander 0.2.0
+# OpenCreator Commander 0.5.0
 
 Standalone OpenCreator plugin for the FlashForge Creator 5. Provides a browser file manager and an interactive terminal on the printer itself. It also runs in Tunneled mode because it does not depend on the External Host.
 
@@ -15,19 +15,27 @@ Standalone OpenCreator plugin for the FlashForge Creator 5. Provides a browser f
 
 ## LAN restriction
 
-The HTTP server binds to `0.0.0.0` so LAN devices can reach it, but every request (including WebSocket terminal connections) is filtered server-side. The allow-list includes loopback and the RFC1918 private IPv4 ranges (`10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16`). Private IPv4 subnets detected on local interfaces are also added at startup. Requests from other networks are rejected. No `X-Forwarded-For` header is trusted. Do not expose port `8766` through WAN port forwarding or a public reverse proxy. The service uses HTTP (not HTTPS), so use it only on a trusted LAN; do not use it over untrusted Wi-Fi.
+The HTTP server binds to `0.0.0.0` so LAN devices can reach it, but every request (including WebSocket terminal connections) is filtered server-side. The allow-list includes loopback and the RFC1918 private IPv4 ranges (`10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16`). Requests from other networks are rejected. No `X-Forwarded-For` header is trusted. Do not expose port `8088` through WAN port forwarding or a public reverse proxy. The service uses HTTP (not HTTPS), so use it only on a trusted LAN; do not use it over untrusted Wi-Fi.
 
-Private IPv4 subnets assigned to local interfaces are detected automatically at startup; the static private ranges remain enabled as a fallback.
+
+## Native build (required before installation)
+
+The backend and helper commands are implemented in C. There is no Python runtime dependency.
+
+Build on Ubuntu with the Ingenic XBurst2 cross-toolchain:
+
+```bash
+cd native
+make CROSS_COMPILE=/home/ubuntu/ingenic-toolchain/mips-xburst2-linux-toolchain-r6.0.0/bin/mips-xburst2-linux-gnu-
+```
+
+The build creates `bin/commander`, the native MIPS little-endian executable used by the plugin. Build it before running `install.sh` or installing the plugin package. `make clean` removes the generated executable.
+
+The executable links against the target system's `libcrypt`, `libutil`, pthread and math libraries. The installer does not install additional runtime libraries; if the firmware does not provide one, install the matching Entware package manually.
 
 ## Installation
 
-Install OpenCreator Commander directly through the OpenCreator Plugin Manager or via SSH:
-
-```bash
-oc-plugin install https://github.com/pappicio/opencreator-commander.git
-```
-
-Once installation is complete, the plugin starts its web interface on port `8088`.
+After building `bin/commander`, include that target binary in the plugin ZIP and install the ZIP through the OpenCreator Plugin Manager. The installer intentionally does not download or install native runtime libraries. Once installation is complete, the plugin starts its web interface on port `8088`.
 
 ### Accessing the Web Interface
 
@@ -54,7 +62,7 @@ The server listens on all network interfaces, so `127.0.0.1` is only suitable wh
 
 ## Runtime
 
-- Port: `8766` (change `/usr/data/opencreator/commander/config.json`).
+- Default port: `8088` (set by the installer in `/usr/data/opencreator/commander/config.json`; if the port is omitted, the backend fallback is `8766`).
 - Runtime config: `/usr/data/opencreator/commander/config.json`.
 - Log: `/tmp/opencreator-commander.log`.
 - Frontend terminal renderer currently loads xterm.js from a CDN, so the browser needs access to that CDN.
@@ -114,16 +122,9 @@ Protected operations include:
 - Deleting files and directories.
 - Changing permissions.
 
-#### System protection: `/usr/prog/`
+#### System protection
 
-The `/usr/prog/` directory is treated as a protected system area inside Commander.
-
-- The directory and its descendants are read-only through the Commander filesystem interface.
-- A warning is displayed when entering the protected directory.
-- Protected items have a distinct visual appearance.
-- Protection cannot be removed through the custom protection controls.
-
-This helps prevent accidental modifications to important printer software.
+The backend permanently protects `/usr/prog/app_startup.sh` through the Commander filesystem and editor APIs. It does not mark the entire `/usr/prog/` directory read-only.
 
 #### Permanent protection: `app_startup.sh`
 
@@ -139,13 +140,8 @@ It is a permanently protected system file and cannot be unlocked through Command
 - Save operations are disabled.
 - No custom unprotect action is available.
 - Backend protection cannot be overridden through the normal Commander API.
-- The file is additionally protected at filesystem level using the Linux immutable attribute (`chattr +i`).
 
-The immutable attribute prevents normal modifications, deletion, renaming and permission changes, including attempts made by root, until the attribute is deliberately removed.
-
-This protection is independent of Commander and remains effective when using the SSH terminal.
-
-> **Important:** The immutable attribute must be temporarily removed before a legitimate firmware update that needs to replace or modify this file. It can then be re-enabled after the update. A privileged administrator can deliberately remove the attribute, so this is a strong safeguard against accidental or ordinary modifications, not protection against a fully compromised system.
+The protection is enforced by Commander API operations only. A sufficiently privileged shell command can still modify the file; the integrated terminal does not apply Commander protection rules.
 
 ### 🎨 Settings and Customization
 
@@ -255,46 +251,16 @@ OpenCreator Commander follows a few important principles:
 
 ---
 
-## Installation
-
-Install OpenCreator Commander directly through the OpenCreator Plugin Manager or via SSH:
-
-```bash
-oc-plugin install https://github.com/pappicio/opencreator-commander.git
-```
-
-Once installation is complete, the plugin starts its web interface on port `8088`.
-
-### Accessing the Web Interface
-
-Open a browser on any device connected to the same local network as the printer and navigate to:
-
-`http://PRINTER_IP:8088`
-
-Replace `PRINTER_IP` with the current IP address of your FlashForge Creator 5.
-
-For example:
-
-`http://<CREATOR_IP>:8088`
-
-The server listens on all network interfaces, so `127.0.0.1` is only suitable when accessing the interface directly from the printer itself.
-
-OpenCreator Commander is designed to run as an OpenCreator plugin on the FlashForge Creator 5.
-
-The plugin uses the printer's local filesystem and runs its own web interface and backend service.
-
----
-
 ## Important Security Notes
 
 OpenCreator Commander provides application-level read-only protection for filesystem operations performed through its Explorer and editor APIs.
 
-The `/usr/prog/app_startup.sh` file has additional filesystem-level protection through the Linux immutable attribute.
+The `/usr/prog/app_startup.sh` file has additional application-level protection in the Commander filesystem API.
 
 These mechanisms serve different purposes:
 
 - **Commander protection** controls operations performed through the plugin.
-- **Filesystem immutable protection** protects the designated startup file independently of the Commander interface.
+- **Permanent Commander protection** blocks normal Explorer/editor API changes to the designated startup file.
 
 The integrated SSH terminal remains a privileged command-line environment. Custom Commander protection rules do not restrict direct shell commands.
 
