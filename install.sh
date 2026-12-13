@@ -118,4 +118,3 @@ sh "$SCRIPT_DIR/bin/setup.sh"
 echo "OpenCreator Commander installed."
 echo "Sign in with a local Creator 5 SSH username and password."
 echo "Allowed network: $LAN_CIDR and loopback."
-oc-plugin install /usr/data/opencreator/opencreator-commander
