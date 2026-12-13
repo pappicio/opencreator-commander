@@ -22,9 +22,7 @@ if [ ! -f "$COMMANDER_BIN" ]; then
     echo "ERROR: native bin/commander is missing. Build it first from native/ with the Ingenic CROSS_COMPILE toolchain."
     exit 1
 fi
-if [ ! -x "$COMMANDER_BIN" ]; then
-    chmod +x "$COMMANDER_BIN" 2>/dev/null || true
-fi
+chmod +x "$COMMANDER_BIN"
 OPKG="${OPKG:-/opt/bin/opkg}"
 BIN_DIR="${BIN_DIR:-/opt/bin}"
 SBIN_DIR="${SBIN_DIR:-/opt/sbin}"
