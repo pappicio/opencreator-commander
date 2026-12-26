@@ -2,6 +2,9 @@
 
 Standalone OpenCreator plugin for the FlashForge Creator 5. Provides a browser file manager and an interactive terminal on the printer itself. It also runs in Tunneled mode because it does not depend on the External Host.
 
+> **Disclaimer:** use this plugin at your own risk. The author takes no responsibility for any damage to the printer,
+> to prints, to property or to people caused by using it.
+
 ## Authentication
 
 - Sign in with a **local Creator 5 Linux account username and password** (the same account credentials used for SSH password login).
