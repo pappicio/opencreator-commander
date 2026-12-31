@@ -196,24 +196,24 @@ static int moonraker_state(char *state,size_t cap) {
     body+=4;char *p=strstr(body,"\"state\"");if(!p)return -1;p=strchr(p,':');if(!p)return -1;p++;while(isspace((unsigned char)*p))p++;if(*p!='\"')return -1;p++;char *e=strchr(p,'\"');if(!e)return -1;size_t z=(size_t)(e-p);if(z>=cap)return -1;memcpy(state,p,z);state[z]=0;return 0;
 }
 static int cmd_plugins_action(int argc,char **argv) {
-    if(argc!=4)json_result(0,"Parametri non validi",0);
+    if(argc!=4)json_result(0,"Invalid parameters",0);
     const char *pid=argv[1],*action=argv[2];int force=!strcmp(argv[3],"1");
     const char *valid[]={"install","update","fix","remove","enable","disable","restart","logs"};int ok=0;
     for(size_t i=0;i<sizeof(valid)/sizeof(valid[0]);i++)if(!strcmp(action,valid[i]))ok=1;
-    if(!ok)json_result(0,"Azione non valida",0);
-    if(!valid_plugin_id(pid))json_result(0,"ID non valido",0);
-    if(!strcmp(pid,"opencreator-commander")&&strcmp(action,"logs")&&strcmp(action,"update")&&strcmp(action,"fix"))json_result(0,"Commander va gestito da SSH",0);
+    if(!ok)json_result(0,"Invalid action",0);
+    if(!valid_plugin_id(pid))json_result(0,"Invalid ID",0);
+    if(!strcmp(pid,"opencreator-commander")&&strcmp(action,"logs")&&strcmp(action,"update")&&strcmp(action,"fix"))json_result(0,"Commander has to be managed over SSH",0);
     char output[20001]={0};
-    if(!strcmp(action,"logs")){char *av[]={"/opt/bin/oc-plugin","logs",(char*)pid,NULL};run_capture(av,15,output,sizeof output);json_result(1,*output?output:"Nessun log",0);}
-    int lock=open("/tmp/commander-plugins.lock",O_CREAT|O_WRONLY,0600);if(lock<0||flock(lock,LOCK_EX|LOCK_NB))json_result(0,"C'e' gia' un'altra azione in corso",0);
+    if(!strcmp(action,"logs")){char *av[]={"/opt/bin/oc-plugin","logs",(char*)pid,NULL};run_capture(av,15,output,sizeof output);json_result(1,*output?output:"No log",0);}
+    int lock=open("/tmp/commander-plugins.lock",O_CREAT|O_WRONLY,0600);if(lock<0||flock(lock,LOCK_EX|LOCK_NB))json_result(0,"Another action is already running",0);
     char state[64];if(moonraker_state(state,sizeof state))state[0]=0;
-    if(!strcmp(state,"printing")||!strcmp(state,"paused"))json_result(0,"Stampa in corso o in pausa: azione bloccata",0);
-    if(!state[0]&&!force)json_result(0,"Stato stampa non verificabile",1);
+    if(!strcmp(state,"printing")||!strcmp(state,"paused"))json_result(0,"Printing or paused: action blocked",0);
+    if(!state[0]&&!force)json_result(0,"The state of the print cannot be read",1);
     if(!strcmp(pid,"opencreator-commander")){
         const char *cmd=!strcmp(action,"fix")?"git -C /usr/data/opencreator/plugins/opencreator-commander stash push -u && /opt/bin/oc-plugin update opencreator-commander":"/opt/bin/oc-plugin update opencreator-commander";
         char shellcmd[1024];snprintf(shellcmd,sizeof shellcmd,"sleep 3; %s; /opt/bin/oc-plugin start opencreator-commander",cmd);
         pid_t child=fork();if(child==0){setsid();int fd=open("/tmp/commander-selfupdate.log",O_WRONLY|O_CREAT|O_TRUNC,0644);if(fd>=0){dup2(fd,1);dup2(fd,2);}close_inherited();execl("/bin/sh","sh","-c",shellcmd,(char*)NULL);_exit(127);}
-        json_result(1,"Update avviato. La pagina si ricarica tra 60 secondi.\nLog: /tmp/commander-selfupdate.log",0);
+        json_result(1,"Update started. The page reloads in 60 seconds.\nLog: /tmp/commander-selfupdate.log",0);
     }
     char prefix[20001]="";if(!strcmp(action,"fix")){char *av[]={"git","-C",(char*)"/usr/data/opencreator/plugins/",(char*)"stash","push",NULL};/* use shell-free git -C path */char path[PATH_MAX];snprintf(path,sizeof path,"/usr/data/opencreator/plugins/%s",pid);av[2]=path;int rc=run_capture(av,60,output,sizeof output);if(rc)json_result(0,output,0);snprintf(prefix,sizeof prefix,"%s",output);action="update";}
     char *av[]={"/opt/bin/oc-plugin",(char*)action,(char*)pid,NULL};int rc=run_capture(av,900,output,sizeof output);
@@ -332,6 +332,136 @@ static long python_round(double x){double lo=floor(x),frac=x-lo;if(frac<0.5)retu
 struct fs_entry {char name[NAME_MAX+1];int directory;};
 static int fs_entry_cmp(const void *aa,const void *bb){const struct fs_entry*a=aa,*b=bb;if(a->directory!=b->directory)return b->directory-a->directory;return strcasecmp(a->name,b->name);}
 static const char *mime_type(const char *path){const char *ext=strrchr(path,'.');if(!ext)return "application/octet-stream";if(!strcasecmp(ext,".jpg")||!strcasecmp(ext,".jpeg"))return "image/jpeg";if(!strcasecmp(ext,".png"))return "image/png";if(!strcasecmp(ext,".gif"))return "image/gif";if(!strcasecmp(ext,".webp"))return "image/webp";if(!strcasecmp(ext,".svg"))return "image/svg+xml";if(!strcasecmp(ext,".bmp"))return "image/bmp";if(!strcasecmp(ext,".ico"))return "image/x-icon";if(!strcasecmp(ext,".tif")||!strcasecmp(ext,".tiff"))return "image/tiff";if(!strcasecmp(ext,".mp4"))return "video/mp4";if(!strcasecmp(ext,".webm"))return "video/webm";if(!strcasecmp(ext,".mkv"))return "video/matroska";if(!strcasecmp(ext,".mov"))return "video/quicktime";if(!strcasecmp(ext,".avi"))return "video/x-msvideo";if(!strcasecmp(ext,".mp3"))return "audio/mpeg";if(!strcasecmp(ext,".wav"))return "audio/wav";if(!strcasecmp(ext,".ogg"))return "audio/ogg";if(!strcasecmp(ext,".m4a"))return "audio/mp4";if(!strcasecmp(ext,".pdf"))return "application/pdf";if(!strcasecmp(ext,".json"))return "application/json";if(!strcasecmp(ext,".txt"))return "text/plain";if(!strcasecmp(ext,".html"))return "text/html";if(!strcasecmp(ext,".css"))return "text/css";if(!strcasecmp(ext,".js"))return "text/javascript";return "application/octet-stream";}
+/* ---- Languages: www/languages/<code>.json in the plugin, and the uploaded ones in the data folder, that come first:
+ * outside the git folder, so an update of the plugin never meets them. Always UTF-8. */
+#define DATA_DIR BASE "/commander"
+#define LANGUAGE_MAX (256*1024)
+#define MAX_LANGUAGES 64
+static const char *data_dir(void){const char *d=getenv("COMMANDER_DATA");return d&&*d?d:DATA_DIR;}
+static int valid_language(const char *s){
+    size_t n=0,m=0;
+    while(s[n]>='a'&&s[n]<='z')n++;
+    if(n<2||n>3)return 0;
+    if(!s[n])return 1;
+    if(s[n++]!='-')return 0;
+    while(isalnum((unsigned char)s[n+m]))m++;
+    return m>=2&&m<=8&&!s[n+m];
+}
+static int language_file(const char *base,const char *code,char *out,size_t cap){
+    snprintf(out,cap,"%s/languages/%s.json",data_dir(),code);
+    if(!access(out,R_OK))return 1;
+    snprintf(out,cap,"%s/www/languages/%s.json",base,code);
+    return 0;
+}
+/* the value of a key of the object itself, not of one inside it: where it starts, or NULL */
+static const char *top_value(const char *s,const char *key){
+    size_t i=0,n=strlen(key);ws(s,&i);
+    if(s[i++]!='{')return NULL;
+    for(;;){
+        ws(s,&i);size_t k=i;
+        if(string_end(s,&i))return NULL;
+        int same=i-k==n+2&&!memcmp(s+k+1,key,n);
+        ws(s,&i);if(s[i++]!=':')return NULL;
+        ws(s,&i);if(same)return s+i;
+        if(value_end(s,&i))return NULL;
+        ws(s,&i);if(s[i++]!=',')return NULL;
+    }
+}
+static int top_string(const char *s,const char *key,char *out,size_t cap){
+    const char *p=top_value(s,key);char tmp[1100];size_t i=0;
+    if(!p||*p!='"'||string_end(p,&i)||i>=sizeof tmp-8)return -1;
+    snprintf(tmp,sizeof tmp,"{\"v\":%.*s}",(int)i,p);
+    return field_string(tmp,"v",out,cap);
+}
+/* value_end() calls itself for each level: never on something that is nested without end */
+static int shallow(const char *s){
+    int depth=0,in=0;
+    for(;*s;s++){
+        if(in){if(*s=='\\'&&s[1])s++;else if(*s=='"')in=0;}
+        else if(*s=='"')in=1;
+        else if((*s=='{'||*s=='[')&&++depth>8)return 0;
+        else if(*s=='}'||*s==']')depth--;
+    }
+    return 1;
+}
+static int language_ok(const char *text,size_t n,char *code,size_t cap){
+    char name[256];const char *p;
+    if(n>LANGUAGE_MAX||strlen(text)!=n||!valid_utf8((const unsigned char*)text,n)||!shallow(text)||!json_is_object(text))return 0;
+    if(top_string(text,"code",code,cap)||!valid_language(code)||top_string(text,"name",name,sizeof name)||!*name)return 0;
+    return (p=top_value(text,"interface"))&&*p=='{';
+}
+static void current_language(char *out,size_t cap){
+    char path[PATH_MAX];snprintf(path,sizeof path,"%s/language",data_dir());
+    char *v=read_file(path,NULL);out[0]=0;
+    if(v){v[strcspn(v,"\r\n")]=0;if(valid_language(v))snprintf(out,cap,"%s",v);free(v);}
+}
+static int code_cmp(const void *a,const void *b){return strcmp(a,b);}
+static void languages_get(int fd,const char *base){
+    char codes[MAX_LANGUAGES][16],path[PATH_MAX],current[16];int n=0;
+    for(int from=0;from<2;from++){
+        if(from)snprintf(path,sizeof path,"%s/languages",data_dir());else snprintf(path,sizeof path,"%s/www/languages",base);
+        DIR *d=opendir(path);struct dirent *e;
+        while(d&&n<MAX_LANGUAGES&&(e=readdir(d))){
+            char code[16];size_t l=strlen(e->d_name);int k;
+            if(l<7||l-5>=sizeof code||strcmp(e->d_name+l-5,".json"))continue;
+            memcpy(code,e->d_name,l-5);code[l-5]=0;
+            if(!valid_language(code))continue;
+            for(k=0;k<n&&strcmp(codes[k],code);k++);
+            if(k==n)snprintf(codes[n++],sizeof codes[0],"%s",code);
+        }
+        if(d)closedir(d);
+    }
+    qsort(codes,(size_t)n,sizeof codes[0],code_cmp);
+    size_t cap=256+(size_t)n*4096,used=0;char *out=malloc(cap);
+    if(!out){error_json(fd,500,"Out of memory");return;}
+    current_language(current,sizeof current);
+    used+=(size_t)snprintf(out,cap,"{\"current\":\"%s\",\"languages\":[",current);
+    for(int k=0,first=1;k<n;k++){
+        char name[256],native[256],code[16];size_t len;int uploaded=language_file(base,codes[k],path,sizeof path);
+        char *text=read_file(path,&len);
+        if(text&&language_ok(text,len,code,sizeof code)&&!strcmp(code,codes[k])&&!top_string(text,"name",name,sizeof name)){
+            if(top_string(text,"native_name",native,sizeof native)||!*native)snprintf(native,sizeof native,"%s",name);
+            char *a=json_escape(name),*b=json_escape(native);
+            if(a&&b){used+=(size_t)snprintf(out+used,cap-used,"%s{\"code\":\"%s\",\"name\":%s,\"native_name\":%s,\"uploaded\":%s}",first?"":",",code,a,b,uploaded?"true":"false");first=0;}
+            free(a);free(b);
+        }
+        free(text);
+    }
+    snprintf(out+used,cap-used,"]}");
+    json_response(fd,200,out,NULL);free(out);
+}
+static void language_get(int fd,const char *base,const char *name){
+    char code[16],path[PATH_MAX];size_t l=strlen(name),n;
+    if(l<7||l-5>=sizeof code||strcmp(name+l-5,".json")){error_json(fd,404,"Not found");return;}
+    memcpy(code,name,l-5);code[l-5]=0;
+    if(!valid_language(code)){error_json(fd,404,"Not found");return;}
+    language_file(base,code,path,sizeof path);
+    char *text=read_file(path,&n);
+    if(!text){error_json(fd,404,"Not found");return;}
+    response(fd,200,"application/json; charset=utf-8",text,n,NULL);free(text);
+}
+static void language_upload(int fd,const char *text,size_t n){
+    char code[16],path[PATH_MAX];
+    if(n>LANGUAGE_MAX){error_json(fd,400,"Request body too large");return;}
+    if(!language_ok(text,n,code,sizeof code)){error_json(fd,400,"Invalid language");return;}
+    snprintf(path,sizeof path,"%s/languages",data_dir());mkdir_p(path,0755);
+    snprintf(path,sizeof path,"%s/languages/%s.json",data_dir(),code);
+    if(write_atomic(path,text,n,0644)){error_json(fd,400,"Cannot save the language");return;}
+    log_message("language uploaded: %s",code);json_response(fd,200,"{\"ok\":true}",NULL);
+}
+/* "" = the one of the browser */
+static void language_set(int fd,const char *base,const char *body){
+    char code[16],path[PATH_MAX];
+    if(!shallow(body)||!json_is_object(body)||top_string(body,"language",code,sizeof code)){error_json(fd,400,"Invalid language");return;}
+    if(*code){
+        if(!valid_language(code)){error_json(fd,400,"Invalid language");return;}
+        language_file(base,code,path,sizeof path);
+        if(access(path,R_OK)){error_json(fd,400,"Invalid language");return;}
+    }
+    mkdir_p(data_dir(),0755);snprintf(path,sizeof path,"%s/language",data_dir());
+    if(write_atomic(path,code,strlen(code),0644)){error_json(fd,400,"Cannot save the language");return;}
+    json_response(fd,200,"{\"ok\":true}",NULL);
+}
 static void handle_client(int fd,const char *peer,const char *base){
     char head[32768];size_t hn=0;char *sep=NULL;while(hn<sizeof head-1){ssize_t n=recv(fd,head+hn,sizeof head-1-hn,0);if(n<=0)return;hn+=(size_t)n;head[hn]=0;sep=strstr(head,"\r\n\r\n");if(sep)break;}if(!sep){error_json(fd,400,"Bad request");return;}size_t hlen=(size_t)(sep+4-head);char method[16],target[8192],version[16];if(sscanf(head,"%15s %8191s %15s",method,target,version)!=3){error_json(fd,400,"Bad request");return;}if(!lan_allowed(peer)){log_message("blocked non-LAN client %s",peer);error_json(fd,403,"LAN access only");return;}
     long clen=0;char *cl=strcasestr(head,"\nContent-Length:");if(cl)clen=strtol(strchr(cl,':')+1,NULL,10);long body_limit=0;if(!strcmp(method,"POST")){body_limit=!strcmp(target,"/api/login")?8192:!strcmp(target,"/api/plugins/action")?4096:1024*1024;}else if(!strcmp(method,"PUT")){body_limit=!strncmp(target,"/api/fs/upload",14)?(long)MAX_REQUEST:2*1024*1024;}if(clen<0||clen>body_limit){error_json(fd,400,"Request body too large");return;}char *body=calloc((size_t)clen+1,1);if(!body)return;size_t have=hn-hlen;if(have>(size_t)clen)have=(size_t)clen;if(have)memcpy(body,head+hlen,have);while(have<(size_t)clen){ssize_t n=recv(fd,body+have,(size_t)clen-have,0);if(n<=0){free(body);error_json(fd,400,"Incomplete request");return;}have+=(size_t)n;}
@@ -344,7 +474,12 @@ static void handle_client(int fd,const char *peer,const char *base){
     if(!strcmp(method,"POST")&&!strcmp(target,"/api/logout")){session_del(token);json_response(fd,200,"{\"ok\":true}","Set-Cookie: oc_commander=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0\r\n");goto done;}
     if(!strcmp(method,"GET")&&!strcmp(target,"/api/session")){if(auth){char *e=json_escape(user);char out[256];snprintf(out,sizeof out,"{\"ok\":true,\"username\":%s}",e);json_response(fd,200,out,NULL);free(e);}else error_json(fd,401,"SSH login required");goto done;}
     if(!strcmp(method,"GET")&&!strcmp(target,"/ws/terminal")){if(!auth){error_json(fd,401,"SSH login required");goto done;}if(!origin_ok(head)){error_json(fd,403,"Invalid WebSocket origin");goto done;}char upgrade[64];if(header_value(head,"Upgrade",upgrade,sizeof upgrade)||strcasecmp(upgrade,"websocket")){error_json(fd,400,"WebSocket upgrade required");goto done;}terminal_ws(fd,head,q,user,base);goto done;}
+    /* before the login: its page is translated too */
+    if(!strcmp(method,"GET")&&!strcmp(target,"/api/languages")){languages_get(fd,base);goto done;}
+    if(!strcmp(method,"GET")&&!strncmp(target,"/api/languages/",15)){language_get(fd,base,target+15);goto done;}
     if(!auth){error_json(fd,401,"SSH login required");goto done;}
+    if(!strcmp(method,"POST")&&!strcmp(target,"/api/languages")){language_upload(fd,body,(size_t)clen);goto done;}
+    if(!strcmp(method,"POST")&&!strcmp(target,"/api/language")){language_set(fd,base,body);goto done;}
     if(!strcmp(method,"POST")&&!strcmp(target,"/api/plugins/action")){if(!auth){error_json(fd,401,"SSH login required");goto done;}struct account_info acct;if(account_lookup(user,&acct)||acct.uid!=0){error_json(fd,403,"Root privileges required");goto done;}if(clen>4096||!json_is_object(body)){error_json(fd,400,clen>4096?"Request body too large":"Invalid request");goto done;}char id[256],act[64];if(json_string_value(body,"id",id,sizeof id)||json_string_value(body,"action",act,sizeof act)){error_json(fd,400,"Invalid request");goto done;}char force[2]={(char)(json_bool_value(body,"force")?'1':'0'),0};char cmd[PATH_MAX];snprintf(cmd,sizeof cmd,"%s/bin/commander",base);char *av[]={cmd,"plugins-action",id,act,force,NULL};char out[40000];int rc=run_capture(av,1000,out,sizeof out);if(rc<0)json_response(fd,500,"{\"error\":\"Plugin action timed out\"}",NULL);else json_response(fd,200,*out?out:"{\"ok\":false,\"output\":\"No output\"}",NULL);goto done;}
     if(!strcmp(method,"GET")&&!strcmp(target,"/api/plugins")){char cmd[PATH_MAX],out[1024*1024];snprintf(cmd,sizeof cmd,"%s/bin/commander",base);char checkv[16];query_value(q,"check",checkv,sizeof checkv,"0");char *av[]={cmd,"plugins-api",!strcmp(checkv,"1")?"--check":NULL,NULL};int rc=run_capture(av,120,out,sizeof out);if(rc)error_json(fd,500,"Cannot read plugin inventory");else json_response(fd,200,*out?out:"{\"checked\":false,\"catalogOk\":false,\"plugins\":[]}",NULL);goto done;}
     if(!strcmp(method,"GET")&&!strcmp(target,"/api/settings")){char colors[3][64]={{"#91a0b2"},{"#ffb15c"},{"#ff9f43"}};long fonts[3]={16,14,16};size_t sn;char *sv=read_file("/usr/data/opencreator/commander/settings.json",&sn);if(sv&&json_is_object(sv)){const char *ck[]={"color_rw","color_ro","color_system"};const char *fk[]={"font_base","font_labels","font_buttons"};for(int i=0;i<3;i++){char v[64];if(!json_string_value(sv,ck[i],v,sizeof v))snprintf(colors[i],sizeof colors[i],"%s",v);long fv=json_long_value(sv,fk[i],fonts[i]);if(fv!=LONG_MIN)fonts[i]=fv;}}free(sv);char out[512];snprintf(out,sizeof out,"{\"settings\":{\"color_rw\":\"%s\",\"color_ro\":\"%s\",\"color_system\":\"%s\",\"font_base\":%ld,\"font_labels\":%ld,\"font_buttons\":%ld}}",colors[0],colors[1],colors[2],fonts[0],fonts[1],fonts[2]);json_response(fd,200,out,NULL);goto done;}
@@ -417,10 +552,10 @@ static void build_plugin_rows(struct plugin_row *rows,int *cat_count,int *instal
 static void append_json(char **buf,size_t *used,size_t *cap,const char *fmt,...){for(;;){if(*cap-*used<1024){size_t nc=*cap?*cap*2:16384;char *p=realloc(*buf,nc);if(!p)return;*buf=p;*cap=nc;}va_list ap;va_start(ap,fmt);int n=vsnprintf(*buf+*used,*cap-*used,fmt,ap);va_end(ap);if(n<0)return;if((size_t)n<*cap-*used){*used+=(size_t)n;return;}size_t nc=*cap+(size_t)n+1024;char*p=realloc(*buf,nc);if(!p)return;*buf=p;*cap=nc;}}
 static void api_emit_row(char **out,size_t *used,size_t *cap,struct plugin_row *r,int check,int *first){char short_commit[8];snprintf(short_commit,sizeof short_commit,"%.7s",r->commit);char *id=json_escape(r->id),*name=json_escape(r->name),*ver=json_escape(r->version),*desc=json_escape(r->description),*url=json_escape(r->url),*state=json_escape(r->state),*commit=json_escape(short_commit),*upd=json_escape(r->update);if(!*first)append_json(out,used,cap,",");*first=0;if(r->installed)append_json(out,used,cap,"{\"id\":%s,\"name\":%s,\"version\":%s,\"description\":%s,\"installed\":true,\"state\":%s,\"catalog\":%s,\"url\":%s,\"commit\":%s,\"update\":%s,\"otherOrigin\":%s,\"dirty\":%s}",id,name,ver,desc,state,r->catalog?"true":"false",url,commit,check?upd:"null",r->other?"true":"false",r->dirty?"true":"false");else append_json(out,used,cap,"{\"id\":%s,\"name\":%s,\"description\":%s,\"installed\":false,\"catalog\":true,\"url\":%s}",id,name,desc,url);free(id);free(name);free(ver);free(desc);free(url);free(state);free(commit);free(upd);}
 static int cmd_plugins_api(int argc,char **argv){int check=argc>1&&!strcmp(argv[1],"--check");struct plugin_row *rows=calloc(MAX_PLUGINS*2,sizeof *rows);if(!rows)die("out of memory");int cats=0,installed=0;build_plugin_rows(rows,&cats,&installed,check);char *out=NULL;size_t used=0,cap=0;append_json(&out,&used,&cap,"{\"checked\":%s,\"catalogOk\":%s,\"plugins\":[",check?"true":"false",cats?"true":"false");int first=1;for(int j=0;j<installed;j++)api_emit_row(&out,&used,&cap,&rows[cats+j],check,&first);for(int i=0;i<cats;i++){int found=0;for(int j=0;j<installed;j++)if(!strcmp(rows[i].id,rows[cats+j].id)){found=1;break;}if(!found)api_emit_row(&out,&used,&cap,&rows[i],check,&first);}append_json(&out,&used,&cap,"]}\n");puts(out?out:"{}");free(out);free(rows);return 0;}
-static int cmd_plugins_report(void){struct plugin_row *rows=calloc(MAX_PLUGINS*2,sizeof *rows);if(!rows)die("out of memory");int cc=catalog_rows(rows);if(cc<0){printf("Catalogo non leggibile: %s\n",strerror(errno));free(rows);return 1;}int cats=0,installed=0;build_plugin_rows(rows,&cats,&installed,0);char states[MAX_PLUGINS][320]={0};get_plugin_state_report(states);for(int i=0;i<installed;i++){struct plugin_row *r=&rows[cats+i];strcpy(r->state,"?");for(int k=0;k<MAX_PLUGINS;k++)if(states[k][0]){char id[256],st[64];if(sscanf(states[k],"%255s %63s",id,st)==2&&!strcmp(id,r->id)){snprintf(r->state,sizeof r->state,"%s",st);break;}}}
+static int cmd_plugins_report(void){struct plugin_row *rows=calloc(MAX_PLUGINS*2,sizeof *rows);if(!rows)die("out of memory");int cc=catalog_rows(rows);if(cc<0){printf("Catalog cannot be read: %s\n",strerror(errno));free(rows);return 1;}int cats=0,installed=0;build_plugin_rows(rows,&cats,&installed,0);char states[MAX_PLUGINS][320]={0};get_plugin_state_report(states);for(int i=0;i<installed;i++){struct plugin_row *r=&rows[cats+i];strcpy(r->state,"?");for(int k=0;k<MAX_PLUGINS;k++)if(states[k][0]){char id[256],st[64];if(sscanf(states[k],"%255s %63s",id,st)==2&&!strcmp(id,r->id)){snprintf(r->state,sizeof r->state,"%s",st);break;}}}
     int inside=0,outside=0,avail=0;for(int i=0;i<installed;i++)if(rows[cats+i].catalog)inside++;else outside++;for(int i=0;i<cats;i++){int found=0;for(int j=0;j<installed;j++)if(!strcmp(rows[i].id,rows[cats+j].id))found=1;if(!found)avail++;}
-    printf("\n== Installati, nel catalogo (%d) ==\n",inside);for(int i=0;i<installed;i++){struct plugin_row*r=&rows[cats+i];if(r->catalog){printf("  %-28s %-8s %s",r->id,r->version,r->state);if(r->raw_url[0]){for(int k=0;k<cats;k++)if(!strcmp(rows[k].id,r->id)){char a[2048],b[2048];snprintf(a,sizeof a,"%s",r->raw_url);snprintf(b,sizeof b,"%s",rows[k].url);for(char*p=a;*p;p++)*p=(char)tolower((unsigned char)*p);for(char*p=b;*p;p++)*p=(char)tolower((unsigned char)*p);size_t al=strlen(a),bl=strlen(b);while(al&&a[al-1]=='/')a[--al]=0;while(bl&&b[bl-1]=='/')b[--bl]=0;if(al>=4&&!strcmp(a+al-4,".git"))a[al-4]=0;if(bl>=4&&!strcmp(b+bl-4,".git"))b[bl-4]=0;if(strcmp(a,b))printf("\n      origine diversa dal catalogo: %s",r->raw_url);break;}}printf("\n");}}
-    printf("\n== Installati, fuori catalogo (%d) ==\n",outside);for(int i=0;i<installed;i++){struct plugin_row*r=&rows[cats+i];if(!r->catalog)printf("  %-28s %-8s %s\n      %s\n",r->id,r->version,r->state,r->raw_url[0]?r->raw_url:"solo locale (nessun remote git rilevato)");}
-    printf("\n== Disponibili, non installati (%d) ==\n",avail);for(int i=0;i<cats;i++){int found=0;for(int j=0;j<installed;j++)if(!strcmp(rows[i].id,rows[cats+j].id))found=1;if(!found)printf("  %-28s %s\n",rows[i].id,rows[i].name);}free(rows);return 0;}
+    printf("\n== Installed, in the catalog (%d) ==\n",inside);for(int i=0;i<installed;i++){struct plugin_row*r=&rows[cats+i];if(r->catalog){printf("  %-28s %-8s %s",r->id,r->version,r->state);if(r->raw_url[0]){for(int k=0;k<cats;k++)if(!strcmp(rows[k].id,r->id)){char a[2048],b[2048];snprintf(a,sizeof a,"%s",r->raw_url);snprintf(b,sizeof b,"%s",rows[k].url);for(char*p=a;*p;p++)*p=(char)tolower((unsigned char)*p);for(char*p=b;*p;p++)*p=(char)tolower((unsigned char)*p);size_t al=strlen(a),bl=strlen(b);while(al&&a[al-1]=='/')a[--al]=0;while(bl&&b[bl-1]=='/')b[--bl]=0;if(al>=4&&!strcmp(a+al-4,".git"))a[al-4]=0;if(bl>=4&&!strcmp(b+bl-4,".git"))b[bl-4]=0;if(strcmp(a,b))printf("\n      origin differs from the catalog: %s",r->raw_url);break;}}printf("\n");}}
+    printf("\n== Installed, not in the catalog (%d) ==\n",outside);for(int i=0;i<installed;i++){struct plugin_row*r=&rows[cats+i];if(!r->catalog)printf("  %-28s %-8s %s\n      %s\n",r->id,r->version,r->state,r->raw_url[0]?r->raw_url:"local only (no git remote found)");}
+    printf("\n== Available, not installed (%d) ==\n",avail);for(int i=0;i<cats;i++){int found=0;for(int j=0;j<installed;j++)if(!strcmp(rows[i].id,rows[cats+j].id))found=1;if(!found)printf("  %-28s %s\n",rows[i].id,rows[i].name);}free(rows);return 0;}
 
 int main(int argc,char **argv){if(argc<2)die("usage: commander serve|navi|plugins-api|plugins-action|plugins-report");if(!strcmp(argv[1],"navi"))return cmd_navi(argc-1,argv+1);if(!strcmp(argv[1],"plugins-action"))return cmd_plugins_action(argc-1,argv+1);if(!strcmp(argv[1],"plugins-api"))return cmd_plugins_api(argc-1,argv+1);if(!strcmp(argv[1],"plugins-report"))return cmd_plugins_report();if(!strcmp(argv[1],"serve")){char cwd[PATH_MAX];snprintf(cwd,sizeof cwd,"%s",argv[0]);char *slash=strrchr(cwd,'/');if(slash)*slash=0;slash=strrchr(cwd,'/');if(slash)*slash=0;return cmd_serve(cwd);}die("unknown command: %s",argv[1]);return 1;}

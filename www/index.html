@@ -14,15 +14,15 @@
     <form id="login-form" class="login-card">
       <div class="brand-mark">OC</div>
       <h1>OpenCreator Commander</h1>
-      <p>Connect to your Creator 5</p>
-      <label for="username">SSH username</label>
+      <p data-i18n="subtitle">Connect to your Creator 5</p>
+      <label for="username" data-i18n="username">SSH username</label>
       <input id="username" type="text" autocomplete="username" required autofocus>
-      <label for="password">SSH password</label>
+      <label for="password" data-i18n="password">SSH password</label>
       <input id="password" type="password" autocomplete="current-password" required>
-      <label class="remember-option"><input id="remember-username" type="checkbox"> Remember username on this browser</label>
-      <label class="remember-option"><input id="remember-password" type="checkbox"> Remember password on this browser</label>
-      <p class="security-note">Saving the password stores it unencrypted in this browser's local storage. Only enable this on a trusted, private computer.</p>
-      <button class="primary" type="submit">Connect</button>
+      <label class="remember-option"><input id="remember-username" type="checkbox"> <oc-t data-i18n="remember_username">Remember username on this browser</oc-t></label>
+      <label class="remember-option"><input id="remember-password" type="checkbox"> <oc-t data-i18n="remember_password">Remember password on this browser</oc-t></label>
+      <p class="security-note" data-i18n="password_note">Saving the password stores it unencrypted in this browser's local storage. Only enable this on a trusted, private computer.</p>
+      <button class="primary" type="submit" data-i18n="connect">Connect</button>
       <div id="login-error" class="error"></div>
     </form>
   </div>
@@ -30,24 +30,24 @@
   <div id="app" class="app hidden">
     <header class="topbar">
       <div class="brand"><span class="brand-mark small">OC</span><strong>OpenCreator Commander</strong><span class="device">Creator 5</span></div>
-      <div class="top-actions"><span class="connection-dot"></span><span>Local connection</span><button id="logout" class="ghost">Logout</button></div>
+      <div class="top-actions"><span class="connection-dot"></span><span data-i18n="local_connection">Local connection</span><button id="logout" class="ghost" data-i18n="logout">Logout</button></div>
     </header>
     <nav class="main-tabs">
-      <button class="main-tab active" data-view="explorer"><span>▤</span> Explorer</button>
-      <button class="main-tab" data-view="terminal"><span>›_</span> Terminal</button>
-      <button class="main-tab" data-view="tools"><span>⚒</span> Tools</button>
-      <button class="main-tab" data-view="plugins"><span>▦</span> Plugins</button>
-      <button class="main-tab" data-view="settings"><span>⚙</span> Settings</button>
+      <button class="main-tab active" data-view="explorer"><span>▤</span> <oc-t data-i18n="tab_explorer">Explorer</oc-t></button>
+      <button class="main-tab" data-view="terminal"><span>›_</span> <oc-t data-i18n="tab_terminal">Terminal</oc-t></button>
+      <button class="main-tab" data-view="tools"><span>⚒</span> <oc-t data-i18n="tab_tools">Tools</oc-t></button>
+      <button class="main-tab" data-view="plugins"><span>▦</span> <oc-t data-i18n="tab_plugins">Plugins</oc-t></button>
+      <button class="main-tab" data-view="settings"><span>⚙</span> <oc-t data-i18n="tab_settings">Settings</oc-t></button>
     </nav>
     <main>
       <section id="explorer-view" class="view">
         <div class="explorer-toolbar">
-          <button id="back" class="icon-btn" title="Back">←</button>
-          <button id="up" class="icon-btn" title="Parent directory">↑</button>
-          <button id="refresh" class="icon-btn" title="Refresh">↻</button>
-          <div class="path-wrap"><span>Path</span><input id="path" value="/" spellcheck="false"><button id="go-path">Go</button></div>
-          <button id="new-folder" class="toolbar-btn">＋ New folder</button>
-          <button id="upload" class="toolbar-btn primary">↑ Upload</button>
+          <button id="back" class="icon-btn" data-i18n-title="back" title="Back">←</button>
+          <button id="up" class="icon-btn" data-i18n-title="parent" title="Parent directory">↑</button>
+          <button id="refresh" class="icon-btn" data-i18n-title="refresh" title="Refresh">↻</button>
+          <div class="path-wrap"><span data-i18n="path">Path</span><input id="path" value="/" spellcheck="false"><button id="go-path" data-i18n="go">Go</button></div>
+          <button id="new-folder" class="toolbar-btn">＋ <oc-t data-i18n="new_folder">New folder</oc-t></button>
+          <button id="upload" class="toolbar-btn primary">↑ <oc-t data-i18n="upload">Upload</oc-t></button>
           <button id="protect-selected" class="toolbar-btn protection-toolbar-btn" disabled title="Select a file or folder">RO Protect</button>
           <input id="file-input" type="file" multiple hidden>
         </div>
@@ -55,13 +55,13 @@
           <div class="file-heading"><div class="breadcrumbs" id="breadcrumbs"></div><div class="file-count" id="file-count"></div></div>
           <div class="file-table-wrap">
             <table class="file-table">
-              <thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Modified</th><th>Permissions</th><th></th></tr></thead>
-              <tbody id="file-list"><tr><td colspan="6" class="empty">Connect to load files.</td></tr></tbody>
+              <thead><tr><th data-i18n="col_name">Name</th><th data-i18n="col_type">Type</th><th data-i18n="col_size">Size</th><th data-i18n="col_modified">Modified</th><th data-i18n="col_permissions">Permissions</th><th></th></tr></thead>
+              <tbody id="file-list"><tr><td colspan="6" class="empty" data-i18n="connect_first">Connect to load files.</td></tr></tbody>
             </table>
           </div>
-          <div class="drop-overlay" id="drop-overlay"><div>＋</div><strong>Drop files to upload</strong><span>Files will be copied into the current directory</span></div>
+          <div class="drop-overlay" id="drop-overlay"><div>＋</div><strong data-i18n="drop_title">Drop files to upload</strong><span data-i18n="drop_text">Files will be copied into the current directory</span></div>
         </div>
-        <footer class="statusbar"><span id="current-status">Ready</span><span>Filesystem access: Creator 5</span></footer>
+        <footer class="statusbar"><span id="current-status" data-i18n="ready">Ready</span><span data-i18n="fs_access">Filesystem access: Creator 5</span></footer>
       </section>
 
       <section id="terminal-view" class="view hidden">
@@ -70,128 +70,144 @@
           <div class="terminal-actions">
             <button id="new-terminal" class="toolbar-btn">＋ SSH</button>
             <button id="new-tmux" class="toolbar-btn">＋ tmux</button>
-            <button id="split-vertical" class="toolbar-btn" disabled>Split vertical</button>
-            <button id="split-horizontal" class="toolbar-btn" disabled>Split horizontal</button>
-            <button id="close-split" class="toolbar-btn" disabled>Close split</button>
-            <button id="detach-tmux" class="toolbar-btn" disabled>Detach</button>
-            <button id="clear-terminal" class="toolbar-btn">Clear</button>
+            <button id="split-vertical" class="toolbar-btn" disabled data-i18n="split_vertical">Split vertical</button>
+            <button id="split-horizontal" class="toolbar-btn" disabled data-i18n="split_horizontal">Split horizontal</button>
+            <button id="close-split" class="toolbar-btn" disabled data-i18n="close_split">Close split</button>
+            <button id="detach-tmux" class="toolbar-btn" disabled data-i18n="detach">Detach</button>
+            <button id="clear-terminal" class="toolbar-btn" data-i18n="clear">Clear</button>
           </div>
         </div>
         <div id="terminal-host" class="terminal-host"></div>
-        <footer class="statusbar"><span id="terminal-status">Terminal not started</span><span>Interactive local shell · xterm.js</span></footer>
+        <footer class="statusbar"><span id="terminal-status" data-i18n="term_not_started">Terminal not started</span><span data-i18n="term_info">Interactive local shell · xterm.js</span></footer>
       </section>
 
       <section id="plugins-view" class="view hidden">
-        <div class="pl-bar"><button id="pl-reload">↻ Ricarica</button><button id="pl-check" class="primary">Controlla aggiornamenti</button><span id="pl-msg"></span></div>
+        <div class="pl-bar"><button id="pl-reload">↻ <oc-t data-i18n="pl_reload">Reload</oc-t></button><button id="pl-check" class="primary" data-i18n="pl_check">Check for updates</button><span id="pl-msg"></span></div>
         <div id="pl-tiles"></div>
         <div id="pl-grid"></div>
       </section>
 
       <section id="tools-view" class="view hidden">
         <div class="tools-grid">
-          <button class="tool-card" data-tool="htop" data-label="htop"><strong>htop</strong><small>CPU, memory and processes</small></button>
-          <button class="tool-card" data-tool="mc" data-label="Midnight Commander"><strong>Midnight Commander</strong><small>Two-panel file manager</small></button>
-          <button class="tool-card" data-tool="dmesg" data-label="Kernel log"><strong>Kernel log</strong><small>dmesg refreshed every 2 s</small></button>
-          <button class="tool-card" data-tool="ports" data-label="Open ports"><strong>Open ports</strong><small>Services using the network</small></button>
-          <button class="tool-card" data-tool="disk" data-label="Disk space"><strong>Disk space</strong><small>Filesystem usage (df -h)</small></button>
-          <button class="tool-card" data-tool="ncdu" data-label="ncdu"><strong>ncdu</strong><small>Find what is using space in /usr/data</small></button>
-          <button class="tool-card" data-tool="netinfo" data-label="Network info"><strong>Network info</strong><small>IP, gateway and Wi-Fi signal</small></button>
-          <button class="tool-card" data-tool="sensors" data-label="Temperature and load"><strong>Temperature and load</strong><small>Uptime, memory and sensors</small></button>
-          <button class="tool-card" data-tool="iftop" data-label="iftop"><strong>iftop</strong><small>Live network traffic (root)</small></button>
-          <button class="tool-card" data-tool="iperf3" data-label="iperf3 server"><strong>iperf3 server</strong><small>Test speed between PC and printer</small></button>
-          <button class="tool-card" data-tool="updates" data-label="Entware updates"><strong>Entware updates</strong><small>List upgradable packages only</small></button>
-          <button class="tool-card" data-tool="tree" data-label="tree"><strong>tree</strong><small>Folder structure of opencreator</small></button>
-          <button class="tool-card" data-tool="cpudetails" data-label="CPU details"><strong>CPU details</strong><small>Processor model and architecture</small></button>
-          <button class="tool-card" data-tool="modules" data-label="Kernel modules"><strong>Kernel modules</strong><small>Currently loaded kernel modules</small></button>
-          <button class="tool-card" data-tool="interrupts" data-label="System interrupts"><strong>System interrupts</strong><small>Hardware interrupt counters</small></button>
-          <button class="tool-card" data-tool="ifstats" data-label="Interface statistics"><strong>Interface statistics</strong><small>Network RX and TX byte counters</small></button>
-          <button class="tool-card" data-tool="dirusage" data-label="Directory usage"><strong>Directory usage</strong><small>Largest entries in /usr/data</small></button>
-          <button class="tool-card" data-tool="sysinfo" data-label="System information"><strong>System information</strong><small>Kernel, CPU, uptime and memory</small></button>
-          <button class="tool-card" data-tool="processes" data-label="Process list"><strong>Process list</strong><small>Currently running processes</small></button>
-          <button class="tool-card" data-tool="mounts" data-label="Mount points"><strong>Mount points</strong><small>Mounted filesystems and disk usage</small></button>
-          <button class="tool-card" data-tool="connections" data-label="Network connections"><strong>Network connections</strong><small>TCP and UDP connections</small></button>
-          <button class="tool-card" data-tool="ping" data-label="Ping test"><strong>Ping test</strong><small>Test connectivity to a host</small></button>
-          <button class="tool-card" data-tool="kerrors" data-label="Kernel errors"><strong>Kernel errors</strong><small>Errors and warnings from dmesg</small></button>
-          <button class="tool-card" data-tool="topram" data-label="Top memory"><strong>Top memory</strong><small>Processes using the most RAM</small></button>
-          <button class="tool-card" data-tool="usb" data-label="USB devices"><strong>USB devices</strong><small>Connected USB devices</small></button>
-          <button class="tool-card" data-tool="nettest" data-label="Network test"><strong>Network test</strong><small>Gateway, internet and DNS</small></button>
-          <button class="tool-card" data-tool="plugins" data-label="Plugins"><strong>Plugins</strong><small>Installed OpenCreator plugins</small></button>
-          <button class="tool-card" data-tool="bigfiles" data-label="Big files"><strong>Big files</strong><small>20 largest files in /usr/data</small></button>
-          <button class="tool-card" data-tool="pluginlogs" data-label="Log errors"><strong>Log errors</strong><small>Recent errors in log files</small></button>
+          <button class="tool-card" data-tool="htop"><strong data-i18n="tool_htop">htop</strong><small data-i18n="tool_htop_d">CPU, memory and processes</small></button>
+          <button class="tool-card" data-tool="mc"><strong data-i18n="tool_mc">Midnight Commander</strong><small data-i18n="tool_mc_d">Two-panel file manager</small></button>
+          <button class="tool-card" data-tool="dmesg"><strong data-i18n="tool_dmesg">Kernel log</strong><small data-i18n="tool_dmesg_d">dmesg refreshed every 2 s</small></button>
+          <button class="tool-card" data-tool="ports"><strong data-i18n="tool_ports">Open ports</strong><small data-i18n="tool_ports_d">Services using the network</small></button>
+          <button class="tool-card" data-tool="disk"><strong data-i18n="tool_disk">Disk space</strong><small data-i18n="tool_disk_d">Filesystem usage (df -h)</small></button>
+          <button class="tool-card" data-tool="ncdu"><strong data-i18n="tool_ncdu">ncdu</strong><small data-i18n="tool_ncdu_d">Find what is using space in /usr/data</small></button>
+          <button class="tool-card" data-tool="netinfo"><strong data-i18n="tool_netinfo">Network info</strong><small data-i18n="tool_netinfo_d">IP, gateway and Wi-Fi signal</small></button>
+          <button class="tool-card" data-tool="sensors"><strong data-i18n="tool_sensors">Temperature and load</strong><small data-i18n="tool_sensors_d">Uptime, memory and sensors</small></button>
+          <button class="tool-card" data-tool="iftop"><strong data-i18n="tool_iftop">iftop</strong><small data-i18n="tool_iftop_d">Live network traffic (root)</small></button>
+          <button class="tool-card" data-tool="iperf3"><strong data-i18n="tool_iperf3">iperf3 server</strong><small data-i18n="tool_iperf3_d">Test speed between PC and printer</small></button>
+          <button class="tool-card" data-tool="updates"><strong data-i18n="tool_updates">Entware updates</strong><small data-i18n="tool_updates_d">List upgradable packages only</small></button>
+          <button class="tool-card" data-tool="tree"><strong data-i18n="tool_tree">tree</strong><small data-i18n="tool_tree_d">Folder structure of opencreator</small></button>
+          <button class="tool-card" data-tool="cpudetails"><strong data-i18n="tool_cpudetails">CPU details</strong><small data-i18n="tool_cpudetails_d">Processor model and architecture</small></button>
+          <button class="tool-card" data-tool="modules"><strong data-i18n="tool_modules">Kernel modules</strong><small data-i18n="tool_modules_d">Currently loaded kernel modules</small></button>
+          <button class="tool-card" data-tool="interrupts"><strong data-i18n="tool_interrupts">System interrupts</strong><small data-i18n="tool_interrupts_d">Hardware interrupt counters</small></button>
+          <button class="tool-card" data-tool="ifstats"><strong data-i18n="tool_ifstats">Interface statistics</strong><small data-i18n="tool_ifstats_d">Network RX and TX byte counters</small></button>
+          <button class="tool-card" data-tool="dirusage"><strong data-i18n="tool_dirusage">Directory usage</strong><small data-i18n="tool_dirusage_d">Largest entries in /usr/data</small></button>
+          <button class="tool-card" data-tool="sysinfo"><strong data-i18n="tool_sysinfo">System information</strong><small data-i18n="tool_sysinfo_d">Kernel, CPU, uptime and memory</small></button>
+          <button class="tool-card" data-tool="processes"><strong data-i18n="tool_processes">Process list</strong><small data-i18n="tool_processes_d">Currently running processes</small></button>
+          <button class="tool-card" data-tool="mounts"><strong data-i18n="tool_mounts">Mount points</strong><small data-i18n="tool_mounts_d">Mounted filesystems and disk usage</small></button>
+          <button class="tool-card" data-tool="connections"><strong data-i18n="tool_connections">Network connections</strong><small data-i18n="tool_connections_d">TCP and UDP connections</small></button>
+          <button class="tool-card" data-tool="ping"><strong data-i18n="tool_ping">Ping test</strong><small data-i18n="tool_ping_d">Test connectivity to a host</small></button>
+          <button class="tool-card" data-tool="kerrors"><strong data-i18n="tool_kerrors">Kernel errors</strong><small data-i18n="tool_kerrors_d">Errors and warnings from dmesg</small></button>
+          <button class="tool-card" data-tool="topram"><strong data-i18n="tool_topram">Top memory</strong><small data-i18n="tool_topram_d">Processes using the most RAM</small></button>
+          <button class="tool-card" data-tool="usb"><strong data-i18n="tool_usb">USB devices</strong><small data-i18n="tool_usb_d">Connected USB devices</small></button>
+          <button class="tool-card" data-tool="nettest"><strong data-i18n="tool_nettest">Network test</strong><small data-i18n="tool_nettest_d">Gateway, internet and DNS</small></button>
+          <button class="tool-card" data-tool="plugins"><strong data-i18n="tool_plugins">Plugins</strong><small data-i18n="tool_plugins_d">Installed OpenCreator plugins</small></button>
+          <button class="tool-card" data-tool="bigfiles"><strong data-i18n="tool_bigfiles">Big files</strong><small data-i18n="tool_bigfiles_d">20 largest files in /usr/data</small></button>
+          <button class="tool-card" data-tool="pluginlogs"><strong data-i18n="tool_pluginlogs">Log errors</strong><small data-i18n="tool_pluginlogs_d">Recent errors in log files</small></button>
         </div>
-        <footer class="statusbar"><span>Each tool opens in a new terminal tab</span></footer>
+        <footer class="statusbar"><span data-i18n="tools_info">Each tool opens in a new terminal tab</span></footer>
       </section>
 
       <section id="settings-view" class="view hidden">
         <div class="settings-toolbar">
           <div>
-            <strong>Commander Settings</strong>
-            <div class="settings-subtitle">Customize the appearance of OpenCreator Commander</div>
+            <strong data-i18n="settings_title">Commander Settings</strong>
+            <div class="settings-subtitle" data-i18n="settings_subtitle">Customize the appearance of OpenCreator Commander</div>
           </div>
           <div class="settings-actions">
-            <button id="settings-reset">Reset defaults</button>
-            <button id="settings-save" class="primary">Save settings</button>
+            <button id="settings-reset" data-i18n="settings_reset">Reset defaults</button>
+            <button id="settings-save" class="primary" data-i18n="settings_save">Save settings</button>
           </div>
         </div>
 
         <div class="settings-content">
           <section class="settings-group">
-            <h3>File and folder colors</h3>
-            <p>Choose the colors used by the Explorer read/write indicators.</p>
+            <h3 data-i18n="language">Language</h3>
+            <p data-i18n="language_intro">Choose the language, or add yours: download one, translate the texts, then upload it.</p>
             <div class="settings-grid">
               <label class="setting-row">
-                <span><strong>Read / Write (RW)</strong><small>Normal, writable items</small></span>
-                <input id="setting-color-rw" type="color" value="#91a0b2">
+                <span><strong data-i18n="language_current">Interface language</strong><small data-i18n="language_current_d">Saved on the printer, for every browser</small></span>
+                <select id="language"></select>
               </label>
-              <label class="setting-row">
-                <span><strong>Read Only (RO)</strong><small>Custom protections</small></span>
-                <input id="setting-color-ro" type="color" value="#ffb15c">
-              </label>
-              <label class="setting-row">
-                <span><strong>System Read Only</strong><small>Protected system directories</small></span>
-                <input id="setting-color-system" type="color" value="#ff9f43">
-              </label>
+              <div class="settings-actions">
+                <button id="language-download" data-i18n="language_download">Download language</button>
+                <button id="language-upload" data-i18n="language_upload">Upload language</button>
+                <input id="language-file" type="file" accept=".json,application/json" hidden>
+              </div>
             </div>
-            <div class="settings-note">The permanent protection of app_startup.sh always remains red and cannot be changed here.</div>
           </section>
 
           <section class="settings-group">
-            <h3>Font sizes</h3>
-            <p>Adjust the interface text independently. Allowed range: 12–24 px.</p>
+            <h3 data-i18n="colors">File and folder colors</h3>
+            <p data-i18n="colors_intro">Choose the colors used by the Explorer read/write indicators.</p>
             <div class="settings-grid">
               <label class="setting-row">
-                <span><strong>General text</strong><small>Main interface text</small></span>
+                <span><strong data-i18n="color_rw">Read / Write (RW)</strong><small data-i18n="color_rw_d">Normal, writable items</small></span>
+                <input id="setting-color-rw" type="color" value="#91a0b2">
+              </label>
+              <label class="setting-row">
+                <span><strong data-i18n="color_ro">Read Only (RO)</strong><small data-i18n="color_ro_d">Custom protections</small></span>
+                <input id="setting-color-ro" type="color" value="#ffb15c">
+              </label>
+              <label class="setting-row">
+                <span><strong data-i18n="color_system">System Read Only</strong><small data-i18n="color_system_d">Protected system directories</small></span>
+                <input id="setting-color-system" type="color" value="#ff9f43">
+              </label>
+            </div>
+            <div class="settings-note" data-i18n="colors_note">The permanent protection of app_startup.sh always remains red and cannot be changed here.</div>
+          </section>
+
+          <section class="settings-group">
+            <h3 data-i18n="fonts">Font sizes</h3>
+            <p data-i18n="fonts_intro">Adjust the interface text independently. Allowed range: 12–24 px.</p>
+            <div class="settings-grid">
+              <label class="setting-row">
+                <span><strong data-i18n="font_base">General text</strong><small data-i18n="font_base_d">Main interface text</small></span>
                 <span class="setting-range"><input id="setting-font-base" type="range" min="12" max="24" value="16"><output id="setting-font-base-value">16 px</output></span>
               </label>
               <label class="setting-row">
-                <span><strong>Labels</strong><small>Descriptions, headings and status text</small></span>
+                <span><strong data-i18n="font_labels">Labels</strong><small data-i18n="font_labels_d">Descriptions, headings and status text</small></span>
                 <span class="setting-range"><input id="setting-font-labels" type="range" min="12" max="24" value="14"><output id="setting-font-labels-value">14 px</output></span>
               </label>
               <label class="setting-row">
-                <span><strong>Buttons</strong><small>Toolbar and action buttons</small></span>
+                <span><strong data-i18n="font_buttons">Buttons</strong><small data-i18n="font_buttons_d">Toolbar and action buttons</small></span>
                 <span class="setting-range"><input id="setting-font-buttons" type="range" min="12" max="24" value="16"><output id="setting-font-buttons-value">16 px</output></span>
               </label>
             </div>
           </section>
 
           <div class="settings-preview">
-            <strong>Live preview</strong>
+            <strong data-i18n="preview">Live preview</strong>
             <div class="settings-preview-row">
               <span class="protection-badge badge-rw">RW</span>
               <span class="protection-badge badge-ro">RO</span>
               <span class="protection-badge badge-system">RO</span>
-              <button>Sample button</button>
+              <button data-i18n="preview_button">Sample button</button>
             </div>
-            <span class="settings-preview-text">This is a preview of the current interface text.</span>
+            <span class="settings-preview-text" data-i18n="preview_text">This is a preview of the current interface text.</span>
           </div>
         </div>
-        <footer class="statusbar"><span>Settings are stored on the printer</span><span id="settings-status">Unsaved changes</span></footer>
+        <footer class="statusbar"><span data-i18n="settings_where">Settings are stored on the printer</span><span id="settings-status" data-i18n="settings_unsaved">Unsaved changes</span></footer>
       </section>
     </main>
   </div>
 
-  <div id="modal" class="modal hidden"><div class="modal-card"><div class="modal-head"><strong id="modal-title">Edit file</strong><button id="modal-close" class="ghost">✕</button></div><textarea id="editor" spellcheck="false"></textarea>
-      <div id="media-viewer" class="media-viewer hidden"></div><div class="modal-actions"><span id="editor-status"></span><button id="save-file" class="primary">Save changes</button></div></div></div>
+  <div id="modal" class="modal hidden"><div class="modal-card"><div class="modal-head"><strong id="modal-title" data-i18n="edit_file">Edit file</strong><button id="modal-close" class="ghost">✕</button></div><textarea id="editor" spellcheck="false"></textarea>
+      <div id="media-viewer" class="media-viewer hidden"></div><div class="modal-actions"><span id="editor-status"></span><button id="save-file" class="primary" data-i18n="save_changes">Save changes</button></div></div></div>
   <div id="protection-menu" class="protection-menu hidden"></div>
   <div id="toast" class="toast"></div>
 </body>

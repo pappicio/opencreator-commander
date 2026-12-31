@@ -3,6 +3,83 @@
   const state = { path: '/usr/data/opencreator/', history: [], terminals: [], activeTerminal: null, editPath: null, editProtected: false, warnedProgramDir: false, selectedItem: null };
   const login = $('login'), app = $('app');
 
+  // ---- Languages: one file each, www/languages/<code>.json, and the uploaded ones in the data folder.
+  // What a language does not have is shown in English. Texts only ever go to textContent and attributes, never to HTML.
+  const LANGUAGE_MAX = 256 * 1024;
+  let english = {}, pack = {code: 'en', name: 'English', native_name: 'English', interface: {}}, languages = [], languageChoice = '';
+
+  function t(key, values = {}) {
+    const text = pack.interface[key] || english[key] || key;
+    return text.replace(/\{(\w+)\}/g, (all, name) => name in values ? values[name] : all);
+  }
+  // A message of the server: it comes in English, and is looked up by its text.
+  function serverText(message) {
+    const key = Object.keys(english).find(k => k.startsWith('srv_') && english[k] === message);
+    return key ? t(key) : message;
+  }
+  // Text that changes while the page runs: it follows the language too.
+  function setText(el, key, values = {}) {
+    el.dataset.i18n = key; el.i18nValues = values; el.textContent = t(key, values);
+  }
+  function setPlain(el, text) {
+    delete el.dataset.i18n; el.textContent = text;
+  }
+  function translatePage() {
+    document.documentElement.lang = pack.code;
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n, el.i18nValues); });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+    updateProtectionToolbar();
+    if (plData) renderPlugins();
+  }
+  function wantedLanguage() {
+    const has = code => languages.find(l => l.code.toLowerCase() === code.toLowerCase());
+    if (languageChoice && has(languageChoice)) return languageChoice;
+    for (const tag of navigator.languages || [navigator.language || 'en']) {
+      const found = has(tag) || has(tag.split('-')[0]);
+      if (found) return found.code;
+    }
+    return 'en';
+  }
+  async function loadLanguage() {
+    try {
+      if (!Object.keys(english).length) english = (await api('/api/languages/en.json')).interface;
+      const data = await api('/api/languages');
+      languages = data.languages; languageChoice = data.current;
+      const code = wantedLanguage();
+      const loaded = await api('/api/languages/' + code + '.json');
+      if (loaded && loaded.interface) pack = loaded;
+    } catch (error) { console.error('Language not loaded:', error); }
+    const select = $('language');
+    select.replaceChildren();
+    [['', t('language_auto')], ...languages.map(l => [l.code, l.native_name])].forEach(([code, name]) => {
+      const option = document.createElement('option'); option.value = code; option.textContent = name; select.append(option);
+    });
+    select.value = languages.some(l => l.code === languageChoice) ? languageChoice : '';
+    translatePage();
+  }
+  async function chooseLanguage(code) {
+    await api('/api/language', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({language: code})});
+    await loadLanguage();
+    await loadDirectory(state.path);
+  }
+  // Always Unicode: UTF-8, or UTF-16 with its mark (the "Unicode" of Notepad). Anything else is refused, not guessed.
+  function decodeUnicode(bytes) {
+    const kind = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+    try { return new TextDecoder(kind, {fatal: true}).decode(bytes); }
+    catch (_) { throw new Error(t('language_not_utf8')); }
+  }
+  function readLanguage(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (error) { throw new Error(t('language_not_json', {error: error.message})); }
+    const texts = {};
+    const source = data && typeof data === 'object' && data.interface && typeof data.interface === 'object' ? data.interface : {};
+    Object.keys(english).forEach(key => { if (typeof source[key] === 'string' && source[key]) texts[key] = source[key]; });
+    if (data === null || data.version !== 1 || !Object.keys(texts).length || typeof data.name !== 'string' || !data.name.trim()) throw new Error(t('language_not_ours'));
+    if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(data.code || '')) throw new Error(t('language_bad_code'));
+    const native = typeof data.native_name === 'string' && data.native_name.trim() ? data.native_name : data.name;
+    return {code: data.code, name: data.name.trim().slice(0, 60), native_name: native.trim().slice(0, 60), version: 1, interface: texts};
+  }
+
   function toast(message, error = false) {
     const el = $('toast'); el.textContent = message; el.className = 'toast show' + (error ? ' error' : '');
     clearTimeout(toast.timer); toast.timer = setTimeout(() => el.className = 'toast', 2600);
@@ -12,7 +89,7 @@
     const type = response.headers.get('content-type') || '';
     if (!response.ok) {
       let message = response.statusText;
-      if (type.includes('application/json')) { const data = await response.json(); message = data.error || message; }
+      if (type.includes('application/json')) { const data = await response.json(); message = data.error ? serverText(data.error) : message; }
       if (response.status === 401 && url !== '/api/login' && url !== '/api/session') lockApp();
       throw new Error(message);
     }
@@ -48,7 +125,7 @@
       else localStorage.removeItem('oc_commander_password');
       login.classList.add('hidden'); app.classList.remove('hidden'); await loadDirectory('/usr/data/opencreator/');
       await loadUiSettings();
-    } catch (error) { $('login-error').textContent = error.message || 'Unable to connect'; }
+    } catch (error) { $('login-error').textContent = error.message || t('connect_failed'); }
   });
   $('logout').addEventListener('click', async () => {
     try { await fetch('/api/logout', {method:'POST', credentials:'same-origin'}); } catch (_) {}
@@ -58,6 +135,7 @@
 
   // Restore an existing authenticated session after page reload.
   (async function restoreSession() {
+    await loadLanguage();
     try {
       await api('/api/session');
       login.classList.add('hidden');
@@ -124,7 +202,7 @@
         body: JSON.stringify({geometry: editorGeometry})
       });
     } catch (error) {
-      toast('Unable to save editor window settings: ' + error.message, true);
+      toast(t('window_save_failed', {error: error.message}), true);
     }
   }
 
@@ -265,10 +343,10 @@
       uiSettings = {...DEFAULT_UI_SETTINGS, ...(data.settings || {})};
     } catch (error) {
       uiSettings = {...DEFAULT_UI_SETTINGS};
-      toast('Unable to load settings: ' + error.message, true);
+      toast(t('settings_load_failed', {error: error.message}), true);
     }
     updateSettingsControls(uiSettings);
-    $('settings-status').textContent = 'Saved settings loaded';
+    setText($('settings-status'), 'settings_loaded');
   }
 
   ['color-rw', 'color-ro', 'color-system', 'font-base', 'font-labels', 'font-buttons'].forEach(id => {
@@ -278,7 +356,7 @@
         $('setting-font-' + key + '-value').textContent = current['font_' + key] + ' px';
       });
       applyUiSettings(current);
-      $('settings-status').textContent = 'Unsaved changes';
+      setText($('settings-status'), 'settings_unsaved');
     });
   });
 
@@ -292,16 +370,16 @@
       });
       uiSettings = {...DEFAULT_UI_SETTINGS, ...(result.settings || settings)};
       updateSettingsControls(uiSettings);
-      $('settings-status').textContent = 'Settings saved';
-      toast('Settings saved');
+      setText($('settings-status'), 'settings_saved');
+      toast(t('settings_saved'));
     } catch (error) {
-      toast('Unable to save settings: ' + error.message, true);
+      toast(t('settings_save_failed', {error: error.message}), true);
     }
   });
 
   $('settings-reset').addEventListener('click', () => {
     updateSettingsControls({...DEFAULT_UI_SETTINGS});
-    $('settings-status').textContent = 'Default values — not saved';
+    setText($('settings-status'), 'settings_defaults');
   });
 
   document.querySelectorAll('.main-tab').forEach(button => button.addEventListener('click', () => {
@@ -347,7 +425,7 @@
       const normalizedPath = String(data.path || path).replace(/\/+$/, '') || '/';
       const previousPath = String(state.path || '').replace(/\/+$/, '') || '/';
       if (normalizedPath === '/usr/prog' && previousPath !== '/usr/prog') {
-        alert('SYSTEM PROTECTION: /usr/prog contains critical printer startup files. This directory is permanently read-only in OpenCreator Commander.');
+        alert(t('usrprog_warning'));
       }
       state.path = data.path;
       state.selectedItem = null;
@@ -357,10 +435,10 @@
       $('path').value = data.path; renderBreadcrumbs(data.path);
       $('new-folder').disabled = !!currentProtection.protected;
       $('upload').disabled = !!currentProtection.protected;
-      $('file-count').textContent = data.items.length + ' items';
-      $('current-status').textContent = data.path + (currentProtection.protected ? ' · Read-only protected' : '');
+      setText($('file-count'), 'items', {n: data.items.length});
+      setPlain($('current-status'), data.path + (currentProtection.protected ? ' · ' + t('readonly_suffix') : ''));
       const body = $('file-list'); body.replaceChildren();
-      if (!data.items.length) { const row = document.createElement('tr'); row.innerHTML = '<td colspan="6" class="empty">This folder is empty</td>'; body.append(row); }
+      if (!data.items.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 6; cell.className = 'empty'; setText(cell, 'folder_empty'); row.append(cell); body.append(row); }
       data.items.forEach(item => body.append(makeFileRow(item)));
     } catch (error) { toast(error.message, true); }
   }
@@ -390,14 +468,14 @@
     );
     status.textContent = item.protected ? 'RO' : 'RW';
     status.title = item.permanent
-      ? 'Permanently protected system file'
+      ? t('badge_permanent')
       : item.system
-        ? 'System-protected location'
+        ? t('badge_system')
         : item.custom_root
-          ? 'Custom read-only protection'
+          ? t('badge_custom')
           : item.protected
-            ? 'Read-only protection inherited from a parent'
-            : 'Writable in Commander';
+            ? t('badge_inherited')
+            : t('badge_writable');
 
     const name = document.createElement('button');
     name.textContent = item.name;
@@ -421,7 +499,7 @@
 
     const type = document.createElement('td');
     type.className = 'muted';
-    type.textContent = item.type;
+    type.textContent = english['type_' + item.type] ? t('type_' + item.type) : item.type;
 
     const size = document.createElement('td');
     size.className = 'muted';
@@ -439,10 +517,10 @@
     const actionWrap = document.createElement('div');
     actionWrap.className = 'file-actions';
 
-    if (item.type === 'directory') addAction(actionWrap, 'Open', () => navigate(item.path));
+    if (item.type === 'directory') addAction(actionWrap, t('open'), () => navigate(item.path));
     else {
-      addAction(actionWrap, 'Open', () => openFile(item.path, !!item.protected));
-      addAction(actionWrap, 'Download', () => downloadFile(item.path));
+      addAction(actionWrap, t('open'), () => openFile(item.path, !!item.protected));
+      addAction(actionWrap, t('download'), () => downloadFile(item.path));
     }
 
     {
@@ -451,17 +529,17 @@
       const protectionButton = document.createElement('button');
 
       protectionButton.textContent = permanent || item.system
-        ? 'RO System'
-        : item.custom_root ? 'Unprotect' : 'Protect';
+        ? t('ro_system')
+        : item.custom_root ? t('unprotect') : t('protect');
 
       protectionButton.disabled = !canChangeProtection;
       protectionButton.title = permanent || item.system
-        ? 'Permanent system protection'
+        ? t('prot_permanent')
         : item.custom_root
-          ? 'Remove custom read-only protection'
+          ? t('prot_remove')
           : item.protected
-            ? 'Protection is inherited and cannot be removed here'
-            : 'Protect selected item and its contents';
+            ? t('prot_inherited')
+            : t('prot_add');
 
       protectionButton.addEventListener('click', () => {
         if (canChangeProtection) changeProtection(item.path, !item.custom_root);
@@ -471,8 +549,8 @@
     }
 
     if (!item.protected) {
-      addAction(actionWrap, 'Rename', () => renameItem(item.path, item.name));
-      addAction(actionWrap, 'Delete', () => deleteItem(item.path, item.name, item.type));
+      addAction(actionWrap, t('rename'), () => renameItem(item.path, item.name));
+      addAction(actionWrap, t('delete'), () => deleteItem(item.path, item.name, item.type));
     }
 
     actions.append(actionWrap);
@@ -498,27 +576,27 @@
     const item = state.selectedItem;
     if (!item) {
       button.disabled = true;
-      button.textContent = 'RO Protect';
-      button.title = 'Select a file or folder';
+      button.textContent = t('ro_protect');
+      button.title = t('select_item');
       return;
     }
 
     if (item.system || item.permanent) {
       button.disabled = true;
-      button.textContent = 'RO System';
-      button.title = 'System protection cannot be removed';
+      button.textContent = t('ro_system');
+      button.title = t('prot_system_fixed');
     } else if (item.custom_root) {
       button.disabled = false;
-      button.textContent = 'RO Remove';
-      button.title = 'Remove custom read-only protection';
+      button.textContent = t('ro_remove');
+      button.title = t('prot_remove');
     } else if (item.protected) {
       button.disabled = true;
-      button.textContent = 'RO Inherited';
-      button.title = 'Protection is inherited from a parent folder';
+      button.textContent = t('ro_inherited');
+      button.title = t('prot_parent');
     } else {
       button.disabled = false;
-      button.textContent = 'RO Protect';
-      button.title = 'Protect selected file or folder';
+      button.textContent = t('ro_protect');
+      button.title = t('prot_selected');
     }
   }
 
@@ -552,18 +630,18 @@
     const mutable = !item.protected && !item.system && !item.permanent;
 
     if (folder) {
-      addMenuItem('Open', () => navigate(item.path));
+      addMenuItem(t('open'), () => navigate(item.path));
     } else {
-      addMenuItem('Open', () => openFile(item.path));
-      addMenuItem('Open as Image', () => openMediaViewer(item.path, 'image'));
-      addMenuItem('Open as Video', () => openMediaViewer(item.path, 'video'));
-      addMenuItem('Open as Text', () => openEditor(item.path, !!item.protected));
-      addMenuItem('Open as Raw (HEX)', () => openRawViewer(item.path));
-      addMenuItem('Download', () => downloadFile(item.path), false, true);
+      addMenuItem(t('open'), () => openFile(item.path));
+      addMenuItem(t('open_image'), () => openMediaViewer(item.path, 'image'));
+      addMenuItem(t('open_video'), () => openMediaViewer(item.path, 'video'));
+      addMenuItem(t('open_text'), () => openEditor(item.path, !!item.protected));
+      addMenuItem(t('open_raw'), () => openRawViewer(item.path));
+      addMenuItem(t('download'), () => downloadFile(item.path), false, true);
     }
 
-    addMenuItem('Rename', () => renameItem(item.path, item.name), !mutable, true);
-    addMenuItem('Delete', () => deleteItem(item.path, item.name, item.type), !mutable);
+    addMenuItem(t('rename'), () => renameItem(item.path, item.name), !mutable, true);
+    addMenuItem(t('delete'), () => deleteItem(item.path, item.name, item.type), !mutable);
 
     menu.classList.remove('hidden');
     const left = Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8));
@@ -590,8 +668,8 @@
   async function changeProtection(path, enabled) {
     const action = enabled ? 'protect' : 'unprotect';
     const promptText = enabled
-      ? 'Protect this item and all its contents as read-only in Commander?'
-      : 'Remove the custom protection from this item?';
+      ? t('protect_confirm')
+      : t('unprotect_confirm');
     if (!confirm(promptText)) return;
     try {
       await api('/api/fs/' + action, {
@@ -599,7 +677,7 @@
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({path})
       });
-      toast(enabled ? 'Protection enabled' : 'Protection removed');
+      toast(enabled ? t('prot_enabled') : t('prot_removed'));
       await loadDirectory(state.path);
     } catch (error) { toast(error.message, true); }
   }
@@ -609,21 +687,19 @@
   $('go-path').addEventListener('click', () => navigate($('path').value.trim() || '/'));
   $('path').addEventListener('keydown', e => { if (e.key === 'Enter') navigate($('path').value.trim() || '/'); });
   $('new-folder').addEventListener('click', async () => {
-    const name = prompt('New folder name:'); if (!name) return;
+    const name = prompt(t('new_folder_name')); if (!name) return;
     try { await api('/api/fs/mkdir', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path:state.path,name})}); await loadDirectory(state.path); }
     catch (error) { toast(error.message, true); }
   });
   async function renameItem(path, oldName) {
-    const name = prompt('Rename to:', oldName); if (!name || name === oldName) return;
+    const name = prompt(t('rename_to'), oldName); if (!name || name === oldName) return;
     try { await api('/api/fs/rename', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path,name})}); await loadDirectory(state.path); }
     catch (error) { toast(error.message, true); }
   }
   async function deleteItem(path, name, type) {
     const isDirectory = type === 'directory';
 
-    const message = isDirectory
-      ? 'WARNING: You are about to PERMANENTLY DELETE the folder "' + name + '" and ALL its contents, including every subfolder and file.\\n\\nThis operation is UNRECOVERABLE and CANNOT BE UNDONE.\\n\\nAre you absolutely sure?'
-      : 'WARNING: You are about to PERMANENTLY DELETE the file "' + name + '".\\n\\nThis operation is UNRECOVERABLE and CANNOT BE UNDONE.\\n\\nAre you absolutely sure?';
+    const message = t(isDirectory ? 'delete_folder_confirm' : 'delete_file_confirm', {name});
 
     if (!confirm(message)) return;
 
@@ -651,11 +727,11 @@
     for (const file of files) {
       try {
         const existing = await api('/api/fs/list?path=' + encodeURIComponent(state.path));
-        if (existing.items.some(item => item.name === file.name) && !confirm(file.name + ' already exists. Overwrite it?')) continue;
+        if (existing.items.some(item => item.name === file.name) && !confirm(t('overwrite_confirm', {name: file.name}))) continue;
         await api('/api/fs/upload?dir=' + encodeURIComponent(state.path) + '&name=' + encodeURIComponent(file.name), {method:'PUT', body:file});
       } catch (error) { toast(file.name + ': ' + error.message, true); }
     }
-    await loadDirectory(state.path); toast('Upload complete');
+    await loadDirectory(state.path); toast(t('upload_done'));
   }
   const dropZone = $('drop-zone');
   ['dragenter','dragover'].forEach(event => dropZone.addEventListener(event, e => { e.preventDefault(); dropZone.classList.add('dragging'); }));
@@ -667,7 +743,7 @@
   }
 
   function showViewer(title, status) {
-    $('modal-title').textContent = title;
+    setPlain($('modal-title'), title);
     $('editor').classList.add('hidden');
     $('media-viewer').classList.remove('hidden');
     $('save-file').classList.add('hidden');
@@ -694,10 +770,10 @@
       image.alt = path.split('/').pop();
       image.src = mediaUrl(path);
       image.addEventListener('error', () => {
-        $('editor-status').textContent = 'This image format is not supported by the browser.';
+        $('editor-status').textContent = t('image_unsupported');
       });
       host.append(image);
-      showViewer(path + ' · IMAGE', 'Image preview · Browser-supported formats');
+      showViewer(path + ' · ' + t('image_title'), t('image_info'));
     } else {
       const video = document.createElement('video');
       video.className = 'video-preview';
@@ -706,10 +782,10 @@
       video.playsInline = true;
       video.src = mediaUrl(path);
       video.addEventListener('error', () => {
-        $('editor-status').textContent = 'This video or codec is not supported by the browser.';
+        $('editor-status').textContent = t('video_unsupported');
       });
       host.append(video);
-      showViewer(path + ' · VIDEO', 'Video · Native browser playback · HTTP byte-range streaming');
+      showViewer(path + ' · ' + t('video_title'), t('video_info'));
     }
   }
 
@@ -728,22 +804,22 @@
     toolbar.className = 'hex-toolbar';
 
     const previous = document.createElement('button');
-    previous.textContent = 'Previous block';
+    previous.textContent = t('hex_previous');
     const next = document.createElement('button');
-    next.textContent = 'Next block';
+    next.textContent = t('hex_next');
     const offsetInput = document.createElement('input');
     offsetInput.type = 'number';
     offsetInput.min = '0';
     offsetInput.step = '16';
     offsetInput.value = String(initialOffset);
-    offsetInput.setAttribute('aria-label', 'Byte offset');
+    offsetInput.setAttribute('aria-label', t('hex_offset'));
     const go = document.createElement('button');
-    go.textContent = 'Go';
+    go.textContent = t('go');
     const search = document.createElement('input');
-    search.placeholder = 'Find ASCII in current block';
-    search.setAttribute('aria-label', 'Search current block');
+    search.placeholder = t('hex_find_hint');
+    search.setAttribute('aria-label', t('hex_find_hint'));
     const searchButton = document.createElement('button');
-    searchButton.textContent = 'Find';
+    searchButton.textContent = t('hex_find');
 
     toolbar.append(previous, next, offsetInput, go, search, searchButton);
     host.append(toolbar);
@@ -766,9 +842,7 @@
         currentOffset = result.offset;
         fileSize = result.size;
         offsetInput.value = String(currentOffset);
-        info.textContent = 'Size: ' + formatSize(fileSize) +
-          ' · Offset: 0x' + currentOffset.toString(16).toUpperCase() +
-          ' (' + currentOffset + ') · ' + result.length + ' bytes';
+        info.textContent = t('hex_info', {size: formatSize(fileSize), hex: currentOffset.toString(16).toUpperCase(), offset: currentOffset, n: result.length});
 
         const lines = [];
         for (let i = 0; i < result.length; i += 16) {
@@ -779,9 +853,9 @@
           lines.push(offsetText + '  ' +
             bytes.join(' ').padEnd(47, ' ') + '  ' + ascii);
         }
-        output.textContent = lines.join('\n') || '(Empty file)';
+        output.textContent = lines.join('\n') || t('hex_empty');
       } catch (error) {
-        output.textContent = 'Unable to read this block: ' + error.message;
+        output.textContent = t('hex_failed', {error: error.message});
       }
     }
 
@@ -798,12 +872,12 @@
       if (!needle) return;
       const index = output.textContent.toLowerCase().indexOf(needle.toLowerCase());
       info.textContent = index >= 0
-        ? 'Text found in the displayed block.'
-        : 'Text not found in the displayed block.';
+        ? t('hex_found')
+        : t('hex_not_found');
     });
 
     await loadBlock(currentOffset);
-    showViewer(path + ' · RAW HEX', 'Read-only binary viewer · 4 KB blocks');
+    showViewer(path + ' · ' + t('hex_title'), t('hex_status'));
   }
 
   function openFile(path, protectedFile = false) {
@@ -834,21 +908,21 @@
       state.editProtected = isProtected;
 
       if (permanent) {
-        alert('PERMANENT SYSTEM PROTECTION: app_startup.sh is a critical printer startup file. It can only be viewed, never modified through Commander.');
+        alert(t('startup_warning'));
       }
 
       $('media-viewer').classList.add('hidden');
       $('editor').classList.remove('hidden');
       $('save-file').classList.remove('hidden');
-      $('modal-title').textContent = permanent
-        ? (data.path || path) + ' · READ ONLY · SYSTEM FILE'
-        : (data.path || path) + (isProtected ? ' · READ ONLY' : '');
+      setPlain($('modal-title'), permanent
+        ? (data.path || path) + ' · ' + t('read_only') + ' · ' + t('system_file')
+        : (data.path || path) + (isProtected ? ' · ' + t('read_only') : ''));
       $('editor').value = data.content;
       $('editor').readOnly = isProtected;
       $('save-file').disabled = isProtected;
       $('editor-status').textContent = permanent
-        ? 'READ ONLY · SYSTEM FILE'
-        : isProtected ? 'Read-only protected file' : 'UTF-8 · 2 MB limit';
+        ? t('read_only') + ' · ' + t('system_file')
+        : isProtected ? t('read_only_file') : t('editor_info');
       await prepareEditorWindow();
       $('modal').classList.remove('hidden');
     } catch (error) { toast(error.message, true); }
@@ -865,12 +939,12 @@
   });
   $('save-file').addEventListener('click', async () => {
     if (!state.editPath || state.editProtected) return;
-    try { await api('/api/fs/write?path=' + encodeURIComponent(state.editPath), {method:'PUT',headers:{'Content-Type':'text/plain; charset=utf-8'},body:$('editor').value}); $('editor-status').textContent = 'Saved'; toast('File saved'); await loadDirectory(state.path); }
+    try { await api('/api/fs/write?path=' + encodeURIComponent(state.editPath), {method:'PUT',headers:{'Content-Type':'text/plain; charset=utf-8'},body:$('editor').value}); $('editor-status').textContent = t('saved'); toast(t('file_saved')); await loadDirectory(state.path); }
     catch (error) { $('editor-status').textContent = error.message; toast(error.message, true); }
   });
 
   function createTerminal(mode = 'ssh', tool = '', label = '') {
-    if (typeof window.Terminal !== 'function') { toast('Terminal library could not load. Check browser internet access.', true); return; }
+    if (typeof window.Terminal !== 'function') { toast(t('term_no_library'), true); return; }
     const id = 'term-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
     const terminal = new window.Terminal({cursorBlink:true,convertEol:true,scrollback:5000,fontFamily:'Consolas, "Liberation Mono", monospace',fontSize:15,theme:{background:'#090d12',foreground:'#d7e0ea',cursor:'#e7edf5',green:'#50d890',blue:'#6aaeff'}});
     const pane = document.createElement('div'); pane.className = 'terminal-pane'; pane.id = id;
@@ -893,20 +967,20 @@
     // tmux draws its own right-click menu: suppress the browser one.
     if (mode === 'tmux') pane.addEventListener('contextmenu', e => e.preventDefault());
     pane.addEventListener('click', () => terminal.focus());
-    const tab = document.createElement('button'); tab.className = 'terminal-tab'; tab.innerHTML = (label || (mode === 'tmux' ? 'tmux' : 'SSH')) + ' <span class="close">×</span>';
+    const tab = document.createElement('button'); tab.className = 'terminal-tab'; const cross = document.createElement('span'); cross.className = 'close'; cross.textContent = '×'; tab.append((label || (mode === 'tmux' ? 'tmux' : 'SSH')) + ' ', cross);
     tab.addEventListener('click', e => { if (e.target.classList.contains('close')) { closeTerminal(id); return; } activateTerminal(id); });
     $('terminal-tabs').append(tab);
     const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(wsProto + '//' + location.host + '/ws/terminal?cwd=' + encodeURIComponent(state.path) + '&mode=' + encodeURIComponent(mode) + (tool ? '&tool=' + encodeURIComponent(tool) : '')); ws.binaryType = 'arraybuffer';
     const entry = {id,term:terminal,pane,tab,ws,tmux:mode === 'tmux'}; state.terminals.push(entry); activateTerminal(id);
     ws.onopen = () => {
-      $('terminal-status').textContent = mode === 'tmux' ? 'Connected · tmux session' : 'Connected · local shell';
+      setText($('terminal-status'), mode === 'tmux' ? 'term_tmux' : 'term_shell');
       terminal.focus();
       sendResize(entry);
     };
     ws.onmessage = event => terminal.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data));
-    ws.onerror = () => $('terminal-status').textContent = 'Terminal connection error';
-    ws.onclose = () => $('terminal-status').textContent = 'Terminal disconnected';
+    ws.onerror = () => setText($('terminal-status'), 'term_error');
+    ws.onclose = () => setText($('terminal-status'), 'term_closed');
     terminal.onData(data => { if (ws.readyState === WebSocket.OPEN) ws.send(data); });
     terminal.onResize(() => sendResize(entry));
     return entry;
@@ -924,11 +998,11 @@
   function sendTmuxKey(key) {
     const item = activeTerminalEntry();
     if (!item || !item.tmux) {
-      toast('Select an attached tmux terminal first.', true);
+      toast(t('term_select_tmux'), true);
       return false;
     }
     if (item.ws.readyState !== WebSocket.OPEN) {
-      toast('Terminal is not connected.', true);
+      toast(t('term_not_connected'), true);
       return false;
     }
     if (!['%', '"', 'd', 'x'].includes(key)) return false;
@@ -976,22 +1050,22 @@
     if (state.activeTerminal !== id) return;
     const next = state.terminals[Math.min(index, state.terminals.length - 1)];
     if (next) activateTerminal(next.id);
-    else { state.activeTerminal = null; updateTerminalControls(); $('terminal-status').textContent = 'Terminal not started'; }
+    else { state.activeTerminal = null; updateTerminalControls(); setText($('terminal-status'), 'term_not_started'); }
   }
   document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => {
     // Show the terminal view first (without opening the default shell), so xterm can measure itself.
     document.querySelectorAll('.main-tab').forEach(t => t.classList.toggle('active', t.dataset.view === 'terminal'));
     ['explorer','tools','plugins','settings','terminal'].forEach(v => $(v + '-view').classList.toggle('hidden', v !== 'terminal'));
-    createTerminal('ssh', card.dataset.tool, card.dataset.label);
+    createTerminal('ssh', card.dataset.tool, t('tool_' + card.dataset.tool));
   }));
   var plData = null, plFilter = 'all';
   const PL_FILTERS = [
-    ['all', 'Tutti', p => true],
-    ['inst', 'Installati', p => p.installed],
-    ['upd', 'Da aggiornare', p => p.update === 'update'],
-    ['out', 'Fuori catalogo', p => p.installed && !p.catalog],
-    ['avail', 'Disponibili', p => !p.installed],
-    ['broken', 'Rotti', p => p.state === 'BROKEN']
+    ['all', 'pl_all', p => true],
+    ['inst', 'pl_installed', p => p.installed],
+    ['upd', 'pl_to_update', p => p.update === 'update'],
+    ['out', 'pl_outside', p => p.installed && !p.catalog],
+    ['avail', 'pl_available', p => !p.installed],
+    ['broken', 'pl_broken', p => p.state === 'BROKEN']
   ];
   function plEl(tag, cls, text) {
     const e = document.createElement(tag);
@@ -1003,45 +1077,45 @@
     const tiles = $('pl-tiles'), grid = $('pl-grid');
     tiles.replaceChildren(); grid.replaceChildren();
     PL_FILTERS.forEach(([key, label, test]) => {
-      const t = plEl('button', 'pl-tile' + (key === plFilter ? ' active' : ''));
+      const tile = plEl('button', 'pl-tile' + (key === plFilter ? ' active' : ''));
       const n = key === 'upd' && !plData.checked ? '?' : plData.plugins.filter(test).length;
-      t.append(plEl('strong', '', n), plEl('small', '', label));
-      t.addEventListener('click', () => { plFilter = key; renderPlugins(); });
-      tiles.append(t);
+      tile.append(plEl('strong', '', n), plEl('small', '', t(label)));
+      tile.addEventListener('click', () => { plFilter = key; renderPlugins(); });
+      tiles.append(tile);
     });
     plData.plugins.filter(PL_FILTERS.find(x => x[0] === plFilter)[2]).forEach(p => {
       const card = plEl('div', 'pl-card'), badges = plEl('div', 'pl-badges');
       const badge = (text, color) => badges.append(plEl('span', 'pl-badge ' + color, text));
-      if (!p.installed) badge('Non installato', 'blue');
+      if (!p.installed) badge(t('pl_not_installed'), 'blue');
       else {
-        badge(p.state, p.state === 'BROKEN' ? 'red' : p.state === 'enabled' ? 'green' : 'gray');
-        if (!p.catalog) badge('Fuori catalogo', 'orange');
-        if (p.otherOrigin) badge('Origine diversa', 'orange');
-        if (p.update === 'ok') badge('Aggiornato', 'green');
-        if (p.update === 'update') badge('Da aggiornare', 'orange');
-        if (p.update === 'ahead') badge('Locale avanti', 'blue');
-        if (p.update === 'unknown') badge('Non verificabile', 'gray');
-        if (p.dirty) badge('Modificato in locale', 'red');
+        badge(english['pl_state_' + String(p.state).toLowerCase()] ? t('pl_state_' + p.state.toLowerCase()) : p.state, p.state === 'BROKEN' ? 'red' : p.state === 'enabled' ? 'green' : 'gray');
+        if (!p.catalog) badge(t('pl_b_outside'), 'orange');
+        if (p.otherOrigin) badge(t('pl_b_origin'), 'orange');
+        if (p.update === 'ok') badge(t('pl_b_ok'), 'green');
+        if (p.update === 'update') badge(t('pl_b_update'), 'orange');
+        if (p.update === 'ahead') badge(t('pl_b_ahead'), 'blue');
+        if (p.update === 'unknown') badge(t('pl_b_unknown'), 'gray');
+        if (p.dirty) badge(t('pl_b_dirty'), 'red');
       }
       card.append(plEl('h3', '', p.name), badges, plEl('p', '', p.description));
       const meta = p.installed ? p.id + ' · v' + p.version + (p.commit ? ' · ' + p.commit : '') : p.id;
-      card.append(plEl('small', '', meta), plEl('small', '', p.url || 'Solo locale'));
+      card.append(plEl('small', '', meta), plEl('small', '', p.url || t('pl_local')));
       card.append(plButtons(p));
       grid.append(card);
     });
   }
   async function loadPlugins(check) {
-    $('pl-msg').textContent = check ? 'Controllo i repo...' : 'Carico...';
+    setText($('pl-msg'), check ? 'pl_checking' : 'pl_loading');
     $('pl-reload').disabled = $('pl-check').disabled = true;
     try {
       const r = await fetch('/api/plugins' + (check ? '?check=1' : ''), {credentials: 'same-origin'});
       const data = await r.json();
-      if (!r.ok) throw new Error(data.error || r.status);
+      if (!r.ok) throw new Error(data.error ? serverText(data.error) : r.status);
       plData = data;
       renderPlugins();
-      $('pl-msg').textContent = data.catalogOk ? '' : 'Catalogo non leggibile';
+      if (data.catalogOk) setPlain($('pl-msg'), ''); else setText($('pl-msg'), 'pl_no_catalog');
     } catch (e) {
-      $('pl-msg').textContent = 'Errore: ' + e.message;
+      setText($('pl-msg'), 'error_prefix', {error: e.message});
     }
     $('pl-reload').disabled = $('pl-check').disabled = false;
   }
@@ -1053,25 +1127,25 @@
       b.addEventListener('click', () => plAction(p, action, label));
       row.append(b);
     };
-    if (!p.installed) { add('Installa', 'install', 'primary'); return row; }
+    if (!p.installed) { add(t('pl_install'), 'install', 'primary'); return row; }
     if (p.id === 'opencreator-commander') {
-      if (p.update === 'update') add('Aggiorna', 'update', 'primary');
-      if (p.dirty) add('Ripristina e aggiorna', 'fix');
-      add('Log', 'logs');
+      if (p.update === 'update') add(t('pl_update'), 'update', 'primary');
+      if (p.dirty) add(t('pl_fix'), 'fix');
+      add(t('pl_logs'), 'logs');
       return row;
     }
-    if (p.update === 'update') add('Aggiorna', 'update', 'primary');
-    if (p.dirty) add('Ripristina e aggiorna', 'fix');
-    if (p.state === 'enabled') add('Disattiva', 'disable');
-    if (p.state === 'disabled') add('Attiva', 'enable');
-    add('Riavvia', 'restart');
-    add('Log', 'logs');
-    add('Rimuovi', 'remove', 'pl-danger');
+    if (p.update === 'update') add(t('pl_update'), 'update', 'primary');
+    if (p.dirty) add(t('pl_fix'), 'fix');
+    if (p.state === 'enabled') add(t('pl_disable'), 'disable');
+    if (p.state === 'disabled') add(t('pl_enable'), 'enable');
+    add(t('pl_restart'), 'restart');
+    add(t('pl_logs'), 'logs');
+    add(t('pl_remove'), 'remove', 'pl-danger');
     return row;
   }
   function plOutput(title, text) {
     const back = plEl('div', 'pl-modal'), box = plEl('div', 'pl-box');
-    const close = plEl('button', '', 'Chiudi');
+    const close = plEl('button', '', t('close'));
     close.addEventListener('click', () => back.remove());
     box.append(plEl('strong', '', title), plEl('pre', '', text), close);
     back.append(box);
@@ -1080,29 +1154,29 @@
   async function plAction(p, action, label, force) {
     if (plBusy) return;
     if (action !== 'logs' && !force) {
-      let msg = label + ' ' + p.name + '?\nPotrebbe riavviare Klipper e Moonraker.';
-      if (action === 'fix') msg += '\nLe modifiche locali finiscono in git stash.';
+      let msg = t('pl_confirm', {action: label, name: p.name});
+      if (action === 'fix') msg += '\n' + t('pl_confirm_fix');
       if (!confirm(msg)) return;
     }
     plBusy = true;
-    $('pl-msg').textContent = label + ' ' + p.name + ' in corso...';
+    setText($('pl-msg'), 'pl_running', {action: label, name: p.name});
     let data;
     try {
       const r = await fetch('/api/plugins/action', {method: 'POST', credentials: 'same-origin',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({id: p.id, action: action, force: !!force})});
       data = await r.json();
-      if (!r.ok) throw new Error(data.error || r.status);
+      if (!r.ok) throw new Error(data.error ? serverText(data.error) : r.status);
     } catch (e) {
-      data = {ok: false, output: 'Errore: ' + e.message};
+      data = {ok: false, output: t('error_prefix', {error: e.message})};
     }
     plBusy = false;
-    $('pl-msg').textContent = '';
+    setPlain($('pl-msg'), '');
     if (data.needForce) {
-      if (confirm('Non riesco a leggere lo stato della stampa.\nSei sicuro che la stampante sia ferma?')) plAction(p, action, label, true);
+      if (confirm(t('pl_force'))) plAction(p, action, label, true);
       return;
     }
-    plOutput((data.ok ? 'OK - ' : 'ERRORE - ') + label + ' ' + p.name, data.output || '');
+    plOutput(t(data.ok ? 'pl_result_ok' : 'pl_result_error', {action: label, name: p.name}), serverText(data.output || ''));
     if (data.ok && p.id === 'opencreator-commander' && action !== 'logs') {
       plBusy = true;
       setTimeout(() => location.reload(), 60000);
@@ -1110,6 +1184,33 @@
     }
     if (action !== 'logs') loadPlugins(plData.checked);
   }
+  $('language').addEventListener('change', async event => {
+    try { await chooseLanguage(event.target.value); toast(t('language_changed')); }
+    catch (error) { toast(error.message, true); }
+  });
+  $('language-download').addEventListener('click', () => {
+    // complete, with English where a text is missing: what is left to translate is in the file
+    const data = {code: pack.code, name: pack.name, native_name: pack.native_name, version: 1, interface: {...english}};
+    Object.keys(english).forEach(key => { if (pack.interface[key]) data.interface[key] = pack.interface[key]; });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], {type: 'application/json;charset=utf-8'}));
+    const a = document.createElement('a'); a.href = url; a.download = 'commander-' + pack.code + '.json';
+    document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  });
+  $('language-upload').addEventListener('click', () => $('language-file').click());
+  $('language-file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > LANGUAGE_MAX * 2) throw new Error(t('language_too_big'));  // UTF-16 takes twice the room
+      const language = readLanguage(decodeUnicode(new Uint8Array(await file.arrayBuffer())));
+      const body = new TextEncoder().encode(JSON.stringify(language, null, 2) + '\n');
+      if (body.length > LANGUAGE_MAX) throw new Error(t('language_too_big'));
+      await api('/api/languages', {method: 'POST', headers: {'Content-Type': 'application/json'}, body});
+      await chooseLanguage(language.code);
+      toast(t('language_uploaded', {name: language.native_name}));
+    } catch (error) { toast(error.message, true); }
+  });
   $('pl-reload').addEventListener('click', () => loadPlugins(false));
   $('pl-check').addEventListener('click', () => loadPlugins(true));
   $('new-terminal').addEventListener('click', () => createTerminal('ssh'));

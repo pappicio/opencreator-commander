@@ -223,6 +223,20 @@ The permanent protection of `app_startup.sh` takes precedence over all user-conf
 
 ---
 
+## Languages
+
+The interface is in English and Italian, and other languages can be added without touching the plugin. By default it follows the language of the browser; another one can be chosen in **Settings**.
+
+A language is one JSON file, always Unicode (UTF-8). To add one:
+
+1. **Settings > Download language**: download English.
+2. Translate the texts, and set `code` (`fr`, `pt-BR`), `name` (`French`) and `native_name` (`Français`). What is between `{ }` stays as it is.
+3. **Settings > Upload language**.
+
+Uploaded languages are kept in `/usr/data/opencreator/commander/languages/`, outside the plugin folder: updates do not touch them, and they come before the ones of the plugin. Do not copy files by hand into `www/languages/` on the printer, they can stop the next update. Texts that are missing are shown in English. The languages of the plugin are in `www/languages/<code>.json`.
+
+---
+
 ## Storage and Persistence
 
 Commander keeps its data separate from the printer's existing OpenCreator configuration.
@@ -236,6 +250,8 @@ Main locations:
 | `/usr/data/opencreator/commander/protected.json` | Custom read-only protection rules |
 | `/usr/data/opencreator/commander/settings.json` | User interface preferences |
 | `/usr/data/opencreator/commander/editor-window.json` | Editor window geometry |
+| `/usr/data/opencreator/commander/language` | Chosen language (empty: the one of the browser) |
+| `/usr/data/opencreator/commander/languages/` | Languages uploaded from the page |
 
 User preferences and custom protection rules are stored on the printer, not just in the browser.
 
