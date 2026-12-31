@@ -31,6 +31,7 @@
 #include <sys/ioctl.h>
 #include <pty.h>
 #include <math.h>
+#include "oc_peer.h"
 
 #define BASE "/usr/data/opencreator"
 #define NAVI_DEFAULT "/usr/data/opencreator/klipper/config/.theme/navi.json"
@@ -107,6 +108,7 @@ static int field_string(const char *obj,const char *key,char *out,size_t cap){ch
 static int cmd_navi(int argc,char **argv){
     if(argc!=7)die("usage: commander navi add|remove TITLE PORT PATH ICON POSITION");
     const char *act=argv[1],*title=argv[2],*path=argv[4],*icon=argv[5];int port=atoi(argv[3]),position=atoi(argv[6]);if(port<1||port>65535)die("invalid port");
+    char self[64];if(oc_peer_own(self,sizeof self))snprintf(self,sizeof self,"%s",OC_NAME_PRINTER);    /* by IP: no mDNS needed */
     const char *nav=getenv("NAVI");if(!nav||!*nav)nav=NAVI_DEFAULT;
     size_t len=0;char *src=read_file(nav,&len);if(!src){if(errno!=ENOENT)perror("read navi.json");src=strdup("[]");len=2;}else{size_t z=0;ws(src,&z);if(!src[z]){free(src);src=strdup("[]");len=2;}}
     size_t i=0;ws(src,&i);if(src[i++]!='[')die("navi.json is not a list");
@@ -117,7 +119,7 @@ static int cmd_navi(int argc,char **argv){
       if (isobj && field_string(obj, "href", itemtitle, sizeof itemtitle) == 0 &&
           extract_host_port(itemtitle, host, sizeof host, &ip) == 0 && ip == port) {
           present = 1;
-          if (ipv4_literal(host)) {
+          if ((ipv4_literal(host) || !strcmp(host, OC_NAME_PRINTER)) && strcmp(host, self)) {
               char *hp = strstr(obj, "\"href\"");
               if (hp) {
                   hp = strchr(hp, ':');
@@ -132,11 +134,11 @@ static int cmd_navi(int argc,char **argv){
                               if (hostend && (size_t)(hostend - authority) == strlen(host)) {
                                   size_t pre = (size_t)(authority - obj);
                                   size_t post = strlen(hostend);
-                                  replacement = malloc(pre + strlen("opencreatorsoc.local") + post + 1);
+                                  replacement = malloc(pre + strlen(self) + post + 1);
                                   if (replacement) {
                                       memcpy(replacement, obj, pre);
-                                      strcpy(replacement + pre, "opencreatorsoc.local");
-                                      strcpy(replacement + pre + strlen("opencreatorsoc.local"), hostend);
+                                      strcpy(replacement + pre, self);
+                                      strcpy(replacement + pre + strlen(self), hostend);
                                       changed = 1;
                                   }
                               }
@@ -147,12 +149,12 @@ static int cmd_navi(int argc,char **argv){
           }
       }
       if(isobj&&field_string(obj,"title",itemtitle,sizeof itemtitle)==0&&!strcmp(itemtitle,title))present=1;
-      int drop=0;if(!strcmp(act,"remove")&&isobj){char href[1024];if(field_string(obj,"href",href,sizeof href)==0&&extract_host_port(href,host,sizeof host,&ip)==0&&ip==port&&!strcmp(host,"opencreatorsoc.local"))drop=1;}
+      int drop=0;if(!strcmp(act,"remove")&&isobj){char href[1024];if(field_string(obj,"href",href,sizeof href)==0&&extract_host_port(href,host,sizeof host,&ip)==0&&ip==port&&(!strcmp(host,OC_NAME_PRINTER)||!strcmp(host,self)))drop=1;}
       if(!drop){spans[count++]=(struct span){a,b,replacement};} else free(replacement);
       free(obj);ws(src,&i);if(src[i]==','){i++;continue;}if(src[i]==']'){i++;break;}die("invalid navi.json");
     }
     if(!strcmp(act,"add")){char parent[PATH_MAX];snprintf(parent,sizeof parent,"%s",nav);char *s1=strrchr(parent,'/');if(s1)*s1=0;char *s2=strrchr(parent,'/');if(s2)*s2=0;struct stat pst;if(stat(parent,&pst)||!S_ISDIR(pst.st_mode)){puts("Klipper config folder not found, menu entry skipped.");for(size_t k=0;k<count;k++)free(spans[k].replacement);free(src);return 0;}}
-    if(!strcmp(act,"add")&&!present){if(count>=4096)die("too many menu entries");char href[1200];snprintf(href,sizeof href,"http://opencreatorsoc.local:%d%s",port,path);char *t=json_escape(title),*h=json_escape(href),*ic=json_escape(icon);if(!t||!h||!ic)die("out of memory");
+    if(!strcmp(act,"add")&&!present){if(count>=4096)die("too many menu entries");char href[1200];snprintf(href,sizeof href,"http://%s:%d%s",self,port,path);char *t=json_escape(title),*h=json_escape(href),*ic=json_escape(icon);if(!t||!h||!ic)die("out of memory");
       size_t a=strlen(src);(void)a; char item[2400];snprintf(item,sizeof item,"{\"title\":%s,\"href\":%s,\"target\":\"_blank\",\"icon\":%s,\"position\":%d}",t,h,ic,position);free(t);free(h);free(ic);
       if(used+strlen(item)+4>=sizeof out)die("navi.json too large");
       used+=(size_t)snprintf(out+used,sizeof(out)-used,"[");for(size_t k=0;k<count;k++){const char *v=spans[k].replacement?spans[k].replacement:src+spans[k].a;size_t vn=spans[k].replacement?strlen(v):spans[k].b-spans[k].a;used+=(size_t)snprintf(out+used,sizeof(out)-used,"%s%.*s",k?",":"",(int)vn,v);}used+=(size_t)snprintf(out+used,sizeof(out)-used,"%s%s]\n",count?",":"",item);changed=1;
