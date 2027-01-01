@@ -36,7 +36,6 @@
       <button class="main-tab active" data-view="explorer"><span>▤</span> <oc-t data-i18n="tab_explorer">Explorer</oc-t></button>
       <button class="main-tab" data-view="terminal"><span>›_</span> <oc-t data-i18n="tab_terminal">Terminal</oc-t></button>
       <button class="main-tab" data-view="tools"><span>⚒</span> <oc-t data-i18n="tab_tools">Tools</oc-t></button>
-      <button class="main-tab" data-view="plugins"><span>▦</span> <oc-t data-i18n="tab_plugins">Plugins</oc-t></button>
       <button class="main-tab" data-view="settings"><span>⚙</span> <oc-t data-i18n="tab_settings">Settings</oc-t></button>
     </nav>
     <main>
@@ -81,12 +80,6 @@
         <footer class="statusbar"><span id="terminal-status" data-i18n="term_not_started">Terminal not started</span><span data-i18n="term_info">Interactive local shell · xterm.js</span></footer>
       </section>
 
-      <section id="plugins-view" class="view hidden">
-        <div class="pl-bar"><button id="pl-reload">↻ <oc-t data-i18n="pl_reload">Reload</oc-t></button><button id="pl-check" class="primary" data-i18n="pl_check">Check for updates</button><span id="pl-msg"></span></div>
-        <div id="pl-tiles"></div>
-        <div id="pl-grid"></div>
-      </section>
-
       <section id="tools-view" class="view hidden">
         <div class="tools-grid">
           <button class="tool-card" data-tool="htop"><strong data-i18n="tool_htop">htop</strong><small data-i18n="tool_htop_d">CPU, memory and processes</small></button>
@@ -115,7 +108,6 @@
           <button class="tool-card" data-tool="topram"><strong data-i18n="tool_topram">Top memory</strong><small data-i18n="tool_topram_d">Processes using the most RAM</small></button>
           <button class="tool-card" data-tool="usb"><strong data-i18n="tool_usb">USB devices</strong><small data-i18n="tool_usb_d">Connected USB devices</small></button>
           <button class="tool-card" data-tool="nettest"><strong data-i18n="tool_nettest">Network test</strong><small data-i18n="tool_nettest_d">Gateway, internet and DNS</small></button>
-          <button class="tool-card" data-tool="plugins"><strong data-i18n="tool_plugins">Plugins</strong><small data-i18n="tool_plugins_d">Installed OpenCreator plugins</small></button>
           <button class="tool-card" data-tool="bigfiles"><strong data-i18n="tool_bigfiles">Big files</strong><small data-i18n="tool_bigfiles_d">20 largest files in /usr/data</small></button>
           <button class="tool-card" data-tool="pluginlogs"><strong data-i18n="tool_pluginlogs">Log errors</strong><small data-i18n="tool_pluginlogs_d">Recent errors in log files</small></button>
         </div>

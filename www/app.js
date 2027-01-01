@@ -29,7 +29,6 @@
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n, el.i18nValues); });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
     updateProtectionToolbar();
-    if (plData) renderPlugins();
   }
   function wantedLanguage() {
     const has = code => languages.find(l => l.code.toLowerCase() === code.toLowerCase());
@@ -387,8 +386,6 @@
     $('explorer-view').classList.toggle('hidden', button.dataset.view !== 'explorer');
     $('terminal-view').classList.toggle('hidden', button.dataset.view !== 'terminal');
     $('tools-view').classList.toggle('hidden', button.dataset.view !== 'tools');
-    $('plugins-view').classList.toggle('hidden', button.dataset.view !== 'plugins');
-    if (button.dataset.view === 'plugins' && !plData) loadPlugins(false);
     $('settings-view').classList.toggle('hidden', button.dataset.view !== 'settings');
     if (button.dataset.view === 'terminal' && !state.terminals.length) createTerminal();
     if (button.dataset.view === 'terminal') fitActiveTerminal();
@@ -1055,135 +1052,9 @@
   document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => {
     // Show the terminal view first (without opening the default shell), so xterm can measure itself.
     document.querySelectorAll('.main-tab').forEach(t => t.classList.toggle('active', t.dataset.view === 'terminal'));
-    ['explorer','tools','plugins','settings','terminal'].forEach(v => $(v + '-view').classList.toggle('hidden', v !== 'terminal'));
+    ['explorer','tools','settings','terminal'].forEach(v => $(v + '-view').classList.toggle('hidden', v !== 'terminal'));
     createTerminal('ssh', card.dataset.tool, t('tool_' + card.dataset.tool));
   }));
-  var plData = null, plFilter = 'all';
-  const PL_FILTERS = [
-    ['all', 'pl_all', p => true],
-    ['inst', 'pl_installed', p => p.installed],
-    ['upd', 'pl_to_update', p => p.update === 'update'],
-    ['out', 'pl_outside', p => p.installed && !p.catalog],
-    ['avail', 'pl_available', p => !p.installed],
-    ['broken', 'pl_broken', p => p.state === 'BROKEN']
-  ];
-  function plEl(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text !== undefined) e.textContent = text;
-    return e;
-  }
-  function renderPlugins() {
-    const tiles = $('pl-tiles'), grid = $('pl-grid');
-    tiles.replaceChildren(); grid.replaceChildren();
-    PL_FILTERS.forEach(([key, label, test]) => {
-      const tile = plEl('button', 'pl-tile' + (key === plFilter ? ' active' : ''));
-      const n = key === 'upd' && !plData.checked ? '?' : plData.plugins.filter(test).length;
-      tile.append(plEl('strong', '', n), plEl('small', '', t(label)));
-      tile.addEventListener('click', () => { plFilter = key; renderPlugins(); });
-      tiles.append(tile);
-    });
-    plData.plugins.filter(PL_FILTERS.find(x => x[0] === plFilter)[2]).forEach(p => {
-      const card = plEl('div', 'pl-card'), badges = plEl('div', 'pl-badges');
-      const badge = (text, color) => badges.append(plEl('span', 'pl-badge ' + color, text));
-      if (!p.installed) badge(t('pl_not_installed'), 'blue');
-      else {
-        badge(english['pl_state_' + String(p.state).toLowerCase()] ? t('pl_state_' + p.state.toLowerCase()) : p.state, p.state === 'BROKEN' ? 'red' : p.state === 'enabled' ? 'green' : 'gray');
-        if (!p.catalog) badge(t('pl_b_outside'), 'orange');
-        if (p.otherOrigin) badge(t('pl_b_origin'), 'orange');
-        if (p.update === 'ok') badge(t('pl_b_ok'), 'green');
-        if (p.update === 'update') badge(t('pl_b_update'), 'orange');
-        if (p.update === 'ahead') badge(t('pl_b_ahead'), 'blue');
-        if (p.update === 'unknown') badge(t('pl_b_unknown'), 'gray');
-        if (p.dirty) badge(t('pl_b_dirty'), 'red');
-      }
-      card.append(plEl('h3', '', p.name), badges, plEl('p', '', p.description));
-      const meta = p.installed ? p.id + ' · v' + p.version + (p.commit ? ' · ' + p.commit : '') : p.id;
-      card.append(plEl('small', '', meta), plEl('small', '', p.url || t('pl_local')));
-      card.append(plButtons(p));
-      grid.append(card);
-    });
-  }
-  async function loadPlugins(check) {
-    setText($('pl-msg'), check ? 'pl_checking' : 'pl_loading');
-    $('pl-reload').disabled = $('pl-check').disabled = true;
-    try {
-      const r = await fetch('/api/plugins' + (check ? '?check=1' : ''), {credentials: 'same-origin'});
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error ? serverText(data.error) : r.status);
-      plData = data;
-      renderPlugins();
-      if (data.catalogOk) setPlain($('pl-msg'), ''); else setText($('pl-msg'), 'pl_no_catalog');
-    } catch (e) {
-      setText($('pl-msg'), 'error_prefix', {error: e.message});
-    }
-    $('pl-reload').disabled = $('pl-check').disabled = false;
-  }
-  var plBusy = false;
-  function plButtons(p) {
-    const row = plEl('div', 'pl-actions');
-    const add = (label, action, cls) => {
-      const b = plEl('button', cls || '', label);
-      b.addEventListener('click', () => plAction(p, action, label));
-      row.append(b);
-    };
-    if (!p.installed) { add(t('pl_install'), 'install', 'primary'); return row; }
-    if (p.id === 'opencreator-commander') {
-      if (p.update === 'update') add(t('pl_update'), 'update', 'primary');
-      if (p.dirty) add(t('pl_fix'), 'fix');
-      add(t('pl_logs'), 'logs');
-      return row;
-    }
-    if (p.update === 'update') add(t('pl_update'), 'update', 'primary');
-    if (p.dirty) add(t('pl_fix'), 'fix');
-    if (p.state === 'enabled') add(t('pl_disable'), 'disable');
-    if (p.state === 'disabled') add(t('pl_enable'), 'enable');
-    add(t('pl_restart'), 'restart');
-    add(t('pl_logs'), 'logs');
-    add(t('pl_remove'), 'remove', 'pl-danger');
-    return row;
-  }
-  function plOutput(title, text) {
-    const back = plEl('div', 'pl-modal'), box = plEl('div', 'pl-box');
-    const close = plEl('button', '', t('close'));
-    close.addEventListener('click', () => back.remove());
-    box.append(plEl('strong', '', title), plEl('pre', '', text), close);
-    back.append(box);
-    document.body.append(back);
-  }
-  async function plAction(p, action, label, force) {
-    if (plBusy) return;
-    if (action !== 'logs' && !force) {
-      let msg = t('pl_confirm', {action: label, name: p.name});
-      if (action === 'fix') msg += '\n' + t('pl_confirm_fix');
-      if (!confirm(msg)) return;
-    }
-    plBusy = true;
-    setText($('pl-msg'), 'pl_running', {action: label, name: p.name});
-    let data;
-    try {
-      const r = await fetch('/api/plugins/action', {method: 'POST', credentials: 'same-origin',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({id: p.id, action: action, force: !!force})});
-      data = await r.json();
-      if (!r.ok) throw new Error(data.error ? serverText(data.error) : r.status);
-    } catch (e) {
-      data = {ok: false, output: t('error_prefix', {error: e.message})};
-    }
-    plBusy = false;
-    setPlain($('pl-msg'), '');
-    if (data.needForce) {
-      if (confirm(t('pl_force'))) plAction(p, action, label, true);
-      return;
-    }
-    plOutput(t(data.ok ? 'pl_result_ok' : 'pl_result_error', {action: label, name: p.name}), serverText(data.output || ''));
-    if (data.ok && p.id === 'opencreator-commander' && action !== 'logs') {
-      plBusy = true;
-      setTimeout(() => location.reload(), 60000);
-      return;
-    }
-    if (action !== 'logs') loadPlugins(plData.checked);
-  }
   $('language').addEventListener('change', async event => {
     try { await chooseLanguage(event.target.value); toast(t('language_changed')); }
     catch (error) { toast(error.message, true); }
@@ -1211,8 +1082,6 @@
       toast(t('language_uploaded', {name: language.native_name}));
     } catch (error) { toast(error.message, true); }
   });
-  $('pl-reload').addEventListener('click', () => loadPlugins(false));
-  $('pl-check').addEventListener('click', () => loadPlugins(true));
   $('new-terminal').addEventListener('click', () => createTerminal('ssh'));
   $('new-tmux').addEventListener('click', () => createTerminal('tmux'));
   $('split-vertical').addEventListener('click', () => sendTmuxKey('%'));
