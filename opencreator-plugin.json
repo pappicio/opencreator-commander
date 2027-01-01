@@ -2,7 +2,7 @@
   "id": "opencreator-commander",
   "name": "OpenCreator Commander",
   "version": "0.8.0",
-  "description": "A LAN-restricted file manager and interactive terminal authenticated with Creator 5 SSH accounts.",
+  "description": "A LAN-restricted file manager and interactive terminal authenticated with Creator 5 SSH accounts. Provided as is, without any warranty: the author accepts no liability of any kind for any damage. Whoever installs or uses it does so at their own risk and under their own full responsibility.",
   "install_on": "printer",
   "requires": {
     "models": ["Creator5", "Creator5Pro"],
